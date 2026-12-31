@@ -24,7 +24,10 @@ void main() {
 
   testWidgets('OnboardingScreen validates and submits display name',
       (tester) async {
-    final db = DatabaseService(inMemory: true);
+    final db = DatabaseService(
+      databaseFactory: databaseFactoryFfi,
+      customPath: inMemoryDatabasePath,
+    );
     await db.init();
     final appState = AppState(databaseService: db);
 
@@ -49,7 +52,10 @@ void main() {
   });
 
   testWidgets('ShellScreen navigates across all 5 bottom tabs', (tester) async {
-    final db = DatabaseService(inMemory: true);
+    final db = DatabaseService(
+      databaseFactory: databaseFactoryFfi,
+      customPath: inMemoryDatabasePath,
+    );
     await db.init();
     final appState = AppState(databaseService: db);
     await appState.completeOnboarding('Daniel');
