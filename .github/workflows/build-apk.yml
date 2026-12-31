@@ -1,0 +1,170 @@
+name: Build Bible Study Release APK (ARM64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Free Disk Space (Ubuntu Runner)
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY/CodeQL"
+          df -h
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter 3.47.6
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+
+      - name: Generate Undistorted PNG Launcher Icons from assets/branding/logo.png
+        run: |
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image, ImageOps
+
+          src_path = "assets/branding/logo.png"
+          res_base = "android/app/src/main/res"
+
+          im = Image.open(src_path).convert("RGBA")
+
+          def fit_square(img, size, padding_ratio=0.0):
+              canvas = Image.new("RGBA", (size, size), (255, 255, 255, 255))
+              inner = max(1, int(round(size * (1.0 - 2.0 * padding_ratio))))
+              fitted = ImageOps.contain(img, (inner, inner), method=Image.Resampling.LANCZOS)
+              offset = ((size - fitted.width) // 2, (size - fitted.height) // 2)
+              canvas.paste(fitted, offset, fitted)
+              return canvas
+
+          mipmaps = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          for dpi, sz in mipmaps.items():
+              out_dir = os.path.join(res_base, f"mipmap-{dpi}")
+              os.makedirs(out_dir, exist_ok=True)
+              fit_square(im, sz, padding_ratio=0.06).save(
+                  os.path.join(out_dir, "ic_launcher.png"), format="PNG", optimize=True
+              )
+
+          # Adaptive icon foregrounds (108dp canvas with 66dp safe zone -> ~19% padding)
+          foregrounds = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
+          for dpi, sz in foregrounds.items():
+              out_dir = os.path.join(res_base, f"drawable-{dpi}")
+              os.makedirs(out_dir, exist_ok=True)
+              fit_square(im, sz, padding_ratio=0.20).save(
+                  os.path.join(out_dir, "ic_launcher_foreground.png"), format="PNG", optimize=True
+              )
+
+          print("Generated crisp PNG launcher icons from assets/branding/logo.png")
+          PY
+
+      - name: Cache Fallback Release Keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/bible-study-release.jks
+          key: bible-study-release-keystore-v1
+
+      - name: Configure Release Signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          mkdir -p android/app ~/.android
+          KEYSTORE_PATH="android/app/upload-keystore.jks"
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            STORE_PASS="${ANDROID_KEYSTORE_PASSWORD}"
+            KEY_PASS="${ANDROID_KEY_PASSWORD}"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS}"
+            echo "Configured release keystore from GitHub Secrets."
+          else
+            CACHED_JKS="$HOME/.android/bible-study-release.jks"
+            STORE_PASS="biblestudy-release-store"
+            KEY_PASS="biblestudy-release-store"
+            KEY_ALIAS="biblestudy"
+            if [ ! -f "$CACHED_JKS" ]; then
+              keytool -genkeypair -v \
+                -keystore "$CACHED_JKS" \
+                -alias "$KEY_ALIAS" \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+                -dname "CN=Bible Study, O=Cavin Delrey, L=Douala, C=CM"
+            fi
+            cp "$CACHED_JKS" "$KEYSTORE_PATH"
+            echo "Configured consistent cached CI release keystore."
+          fi
+
+          cat <<EOF > android/key.properties
+          storePassword=${STORE_PASS}
+          keyPassword=${KEY_PASS}
+          keyAlias=${KEY_ALIAS}
+          storeFile=app/upload-keystore.jks
+          EOF
+
+      - name: Get Dependencies
+        run: flutter pub get
+
+      - name: Analyze Code
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+
+      - name: Run Unit Tests
+        run: flutter test
+
+      - name: Build ARM64 Release APK
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [ -n "${SUPABASE_URL:-}" ]; then
+            EXTRA_ARGS+=("--dart-define=SUPABASE_URL=${SUPABASE_URL}")
+          fi
+          if [ -n "${SUPABASE_ANON_KEY:-}" ]; then
+            EXTRA_ARGS+=("--dart-define=SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}")
+          fi
+          flutter build apk --release --target-platform android-arm64 --split-per-abi "${EXTRA_ARGS[@]}"
+          ls -lh build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+
+      - name: Verify APK Integrity, Signatures & Manifest
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
+          unzip -t -q "$APK" && echo "ZIP integrity OK"
+
+          BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
+          echo "Using build-tools: ${BUILD_TOOLS_DIR}"
+
+          "${BUILD_TOOLS_DIR}/apksigner" verify --verbose "$APK"
+          "${BUILD_TOOLS_DIR}/aapt2" dump badging "$APK" | head -n 15
+
+      - name: Upload ARM64 Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bible-study-app-arm64-release
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          retention-days: 30

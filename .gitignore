@@ -16,3 +16,15 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Flutter / Dart / Android build artifacts & secrets
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.jks
+android/key.properties
+android/local.properties
