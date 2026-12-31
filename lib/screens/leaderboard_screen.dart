@@ -69,16 +69,17 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
               Expanded(
                 child: DropdownButtonFormField<String?>(
                   initialValue: _selectedStudyId,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Study'),
                   items: [
                     const DropdownMenuItem<String?>(
                       value: null,
-                      child: Text('All Studies'),
+                      child: Text('All Studies', overflow: TextOverflow.ellipsis),
                     ),
                     ...widget.appState.studies.map(
                       (s) => DropdownMenuItem<String?>(
                         value: s.id,
-                        child: Text('Study ${s.number}'),
+                        child: Text('Study ${s.number}', overflow: TextOverflow.ellipsis),
                       ),
                     ),
                   ],
@@ -92,6 +93,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
               Expanded(
                 child: DropdownButtonFormField<QuizCategory?>(
                   initialValue: _selectedCategory,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: [
                     const DropdownMenuItem<QuizCategory?>(
