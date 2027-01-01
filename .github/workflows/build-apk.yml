@@ -250,7 +250,7 @@ jobs:
           if [ -n "${SUPABASE_ANON_KEY:-}" ]; then
             EXTRA_ARGS+=("--dart-define=SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}")
           fi
-          flutter build ios --release --no-codesign "${EXTRA_ARGS[@]}"
+          flutter build ios --release --no-codesign ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
       - name: Package & Verify Unsigned IPA
         run: |
