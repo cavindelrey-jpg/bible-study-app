@@ -67,10 +67,12 @@ void main() {
     await tester.pump();
 
     await tester.ensureVisible(find.text('Unlock & Begin Studying'));
+    await tester.pump();
     await tester.runAsync(() async {
       await tester.tap(find.text('Unlock & Begin Studying'));
+      await Future<void>.delayed(const Duration(milliseconds: 250));
     });
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
 
     expect(appState.isRegistered, isTrue);
     expect(appState.displayName, 'Hannah');
