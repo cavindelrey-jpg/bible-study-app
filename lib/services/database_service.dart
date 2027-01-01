@@ -6,7 +6,7 @@ import '../models/quiz_attempt.dart';
 
 class DatabaseService {
   static const String _dbName = 'bible_study_app.db';
-  static const int _dbVersion = 1;
+  static const int _dbVersion = 2;
 
   final DatabaseFactory? _customFactory;
   final String? _customPath;
@@ -54,7 +54,11 @@ class DatabaseService {
           display_name TEXT NOT NULL DEFAULT '',
           onboarding_completed INTEGER NOT NULL DEFAULT 0,
           device_id TEXT NOT NULL,
-          last_synced_at TEXT
+          last_synced_at TEXT,
+          voucher_code TEXT,
+          primary_study_id TEXT,
+          family TEXT,
+          member_role TEXT
         )
       ''');
 
@@ -126,7 +130,14 @@ class DatabaseService {
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // Reserved for future schema migrations.
+    if (oldVersion < 2) {
+      await db.transaction((txn) async {
+        await txn.execute('ALTER TABLE user_profile ADD COLUMN voucher_code TEXT');
+        await txn.execute('ALTER TABLE user_profile ADD COLUMN primary_study_id TEXT');
+        await txn.execute('ALTER TABLE user_profile ADD COLUMN family TEXT');
+        await txn.execute('ALTER TABLE user_profile ADD COLUMN member_role TEXT');
+      });
+    }
   }
 
   Future<void> close() async {
@@ -166,20 +177,34 @@ class DatabaseService {
       lastSyncedAt: row['last_synced_at'] != null
           ? DateTime.parse(row['last_synced_at'] as String).toLocal()
           : null,
+      voucherCode: row['voucher_code'] as String?,
+      primaryStudyId: row['primary_study_id'] as String?,
+      family: MemberFamily.fromDbValue(row['family'] as String?),
+      memberRole: MemberRole.fromDbValue(row['member_role'] as String?),
     );
   }
 
   Future<void> saveUserProfile({
     required String displayName,
     required bool onboardingCompleted,
+    String? voucherCode,
+    String? primaryStudyId,
+    MemberFamily? family,
+    MemberRole? memberRole,
   }) async {
     final db = await database;
+    final updates = <String, Object?>{
+      'display_name': displayName.trim(),
+      'onboarding_completed': onboardingCompleted ? 1 : 0,
+    };
+    if (voucherCode != null) updates['voucher_code'] = voucherCode;
+    if (primaryStudyId != null) updates['primary_study_id'] = primaryStudyId;
+    if (family != null) updates['family'] = family.dbValue;
+    if (memberRole != null) updates['member_role'] = memberRole.dbValue;
+
     await db.update(
       'user_profile',
-      {
-        'display_name': displayName.trim(),
-        'onboarding_completed': onboardingCompleted ? 1 : 0,
-      },
+      updates,
       where: 'id = 1',
     );
   }

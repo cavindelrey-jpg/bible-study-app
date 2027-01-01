@@ -22,6 +22,8 @@ class StudyReaderScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scriptureHymn = appState.scriptureHymnForStudy(study.id);
+
     final hasPassage = study.scriptureReference.trim().isNotEmpty;
     final hasPsalm = (study.psalm ?? '').trim().isNotEmpty;
     final hasHymn = (study.hymn ?? '').trim().isNotEmpty;
@@ -55,37 +57,44 @@ class StudyReaderScreen extends StatelessWidget {
               style: theme.textTheme.headlineMedium,
             ),
 
-            // Bible Passage, Psalm, and Church Hymn Book (CHB) header block
+            // Expandable Bible Passage, Psalm, and Church Hymn Book (CHB) cards
             if (hasPassage || hasPsalm || hasHymn) ...[
               const SizedBox(height: AppSpacing.sm),
               Card(
                 color: AppColors.surfaceSubtle,
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (hasPassage)
-                        _HeaderMetaRow(
-                          label: 'Bible Passage',
-                          value: study.scriptureReference.trim(),
-                        ),
-                      if (hasPsalm) ...[
-                        if (hasPassage) const SizedBox(height: 6),
-                        _HeaderMetaRow(
-                          label: 'Psalm',
-                          value: study.psalm!.trim(),
-                        ),
-                      ],
-                      if (hasHymn) ...[
-                        if (hasPassage || hasPsalm) const SizedBox(height: 6),
-                        _HeaderMetaRow(
-                          label: 'Church Hymn Book (CHB)',
-                          value: study.hymn!.trim(),
-                        ),
-                      ],
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    if (hasPassage)
+                      _ExpandableReadingTile(
+                        icon: Icons.menu_book_outlined,
+                        label: 'Bible Passage',
+                        reference: study.scriptureReference.trim(),
+                        subtitleNote: scriptureHymn?.bibleIsExcerpt == true
+                            ? 'Key verses excerpt (KJV)'
+                            : null,
+                        bodyText: scriptureHymn?.bibleText,
+                      ),
+                    if (hasPsalm) ...[
+                      if (hasPassage) const Divider(height: 1),
+                      _ExpandableReadingTile(
+                        icon: Icons.auto_stories_outlined,
+                        label: 'Psalm',
+                        reference: study.psalm!.trim(),
+                        bodyText: scriptureHymn?.psalmText,
+                      ),
                     ],
-                  ),
+                    if (hasHymn) ...[
+                      if (hasPassage || hasPsalm) const Divider(height: 1),
+                      _ExpandableReadingTile(
+                        icon: Icons.music_note_outlined,
+                        label: 'Church Hymn Book (CHB)',
+                        reference: study.hymn!.trim(),
+                        subtitleNote: scriptureHymn?.hymnTitle,
+                        bodyText: scriptureHymn?.hymnLyrics,
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -229,33 +238,67 @@ class StudyReaderScreen extends StatelessWidget {
   }
 }
 
-class _HeaderMetaRow extends StatelessWidget {
+class _ExpandableReadingTile extends StatelessWidget {
+  final IconData icon;
   final String label;
-  final String value;
+  final String reference;
+  final String? subtitleNote;
+  final String? bodyText;
 
-  const _HeaderMetaRow({
+  const _ExpandableReadingTile({
+    required this.icon,
     required this.label,
-    required this.value,
+    required this.reference,
+    this.subtitleNote,
+    this.bodyText,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '$label: ',
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: AppColors.crimson,
-          ),
+    final hasBody = bodyText != null && bodyText!.trim().isNotEmpty;
+
+    if (!hasBody) {
+      return ListTile(
+        leading: Icon(icon, color: AppColors.crimson, size: 20),
+        title: Text(
+          '$label: $reference',
+          style: theme.textTheme.titleSmall,
         ),
-        Expanded(
-          child: Text(
-            value,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w500,
-            ),
+        subtitle: subtitleNote != null ? Text(subtitleNote!) : null,
+      );
+    }
+
+    return ExpansionTile(
+      leading: Icon(icon, color: AppColors.crimson, size: 20),
+      title: Text(
+        '$label: $reference',
+        style: theme.textTheme.titleSmall,
+      ),
+      subtitle: Text(
+        subtitleNote?.isNotEmpty == true
+            ? '$subtitleNote · Tap to read'
+            : 'Tap to read offline',
+        style: theme.textTheme.bodySmall,
+      ),
+      childrenPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: SelectableText(
+            bodyText!.trim(),
+            style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
           ),
         ),
       ],

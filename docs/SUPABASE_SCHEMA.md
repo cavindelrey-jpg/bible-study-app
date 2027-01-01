@@ -78,17 +78,49 @@ All quiz attempt submissions go through `public.submit_quiz_attempt(...)` (`SECU
 
 ---
 
-## 5. How to Deploy & Verify Once Credentials Are Available
+## 5. v3.0.0 Extensions — Vouchers, Families, Roles & Scoped Leaderboards
+
+Migration file: [`supabase/migrations/002_v3_vouchers_families_leaderboards.sql`](../supabase/migrations/002_v3_vouchers_families_leaderboards.sql)
+
+### New Enums & Profile Columns
+- `public.member_family`: `'faith'`, `'love'`, `'hope'`, `'peace'`, `'humility'`
+- `public.member_role`: `'brother'`, `'sister'`
+- `public.profiles` extended with:
+  - `voucher_code text unique` (validated `^CYB[0-9]{6}$`)
+  - `primary_study_id text`
+  - `family public.member_family`
+  - `member_role public.member_role`
+
+### Vouchers (`public.vouchers` + `public.claim_voucher`)
+- `public.vouchers(code text primary key, is_active boolean, claimed_by uuid references auth.users(id), claimed_at timestamptz, created_at timestamptz)`
+- RLS enabled: `authenticated` users can only `SELECT` rows where `claimed_by = auth.uid()`. Direct `INSERT`/`UPDATE`/`DELETE` is revoked.
+- `public.claim_voucher(p_code text)` (`SECURITY DEFINER`, `authenticated` only):
+  - Normalizes input (uppercase, strips spaces/hyphens) and validates the offline-compatible CYB checksum (`((d1+d2+d3+d4+d5) * 7 + 3) % 10 == d6`).
+  - Atomically claims an unused active voucher (or registers & claims an offline-issued valid CYB code), binds `profiles.voucher_code`, and returns idempotent status if already claimed by the same user.
+
+### Scoped Public Leaderboard Views (No `user_id` or `voucher_code` Exposed)
+`public.leaderboard_entries` now carries `family` and `member_role` (kept synchronized automatically via triggers on `profiles` and `leaderboard_entries`), powering four `security_invoker = true` public views:
+
+| View | Scope | Ranking Partition |
+| --- | --- | --- |
+| `public.leaderboard_view` | Per Study & Quiz Category | `(study_id, quiz_category)` |
+| `public.leaderboard_general_view` | General (Overall) | Global across all studies |
+| `public.leaderboard_family_view` | Per Family (`faith`, `love`, `hope`, `peace`, `humility`) | `family` |
+| `public.leaderboard_role_view` | Brother / Sister (`brother`, `sister`) | `member_role` |
+
+---
+
+## 6. How to Deploy & Verify Once Credentials Are Available
 
 1. **Provide credentials** (never commit to git):
    - Set `SUPABASE_ACCESS_TOKEN` and link the project, or provide `DATABASE_URL` (PostgreSQL connection string).
    - Enable **Anonymous Sign-Ins** in Supabase Dashboard → Authentication → Providers.
-2. **Deploy migration:**
+2. **Deploy migrations:**
    ```bash
    supabase link --project-ref <PROJECT_REF>
    supabase db push
    ```
-   *(Or run `psql "$DATABASE_URL" -f supabase/migrations/001_initial_schema.sql`.)*
+   *(Or run `psql "$DATABASE_URL" -f supabase/migrations/001_initial_schema.sql` followed by `002_v3_vouchers_families_leaderboards.sql`.)*
 3. **Pass public anon credentials to Flutter at build time** (via `--dart-define`, never hardcoded in git):
    ```bash
    flutter build apk --release --target-platform android-arm64 --split-per-abi \

@@ -51,7 +51,7 @@ class _BibleStudyAppState extends State<BibleStudyApp> {
           if (_appState.isLoading && !_appState.isInitialized) {
             return const _StartupLoadingScreen();
           }
-          if (!_appState.onboardingCompleted) {
+          if (!_appState.isRegistered) {
             return OnboardingScreen(appState: _appState);
           }
           return ShellScreen(appState: _appState);

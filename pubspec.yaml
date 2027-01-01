@@ -1,7 +1,7 @@
 name: bible_study_app
 description: Offline-first Bible Study and Verbatim Memorisation app for Youth Splash — The Book of Joshua.
 publish_to: 'none'
-version: 2.0.0+2
+version: 3.0.0+3
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -29,4 +29,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/data/studies_and_quizzes.json
+    - assets/data/scripture_and_hymns.json
     - assets/branding/logo.png

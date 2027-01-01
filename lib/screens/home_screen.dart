@@ -18,22 +18,10 @@ class HomeScreen extends StatelessWidget {
     required this.onNavigateTab,
   });
 
-  BibleStudy? _recommendedStudy() {
-    final studies = appState.studies;
-    if (studies.isEmpty) return null;
-
-    if (appState.recentAttempts.isNotEmpty) {
-      final latestId = appState.recentAttempts.first.studyId;
-      final found = appState.findStudyById(latestId);
-      if (found != null) return found;
-    }
-
-    for (final study in studies) {
-      if (appState.progressForStudy(study.id).overallCompletionRatio < 1.0) {
-        return study;
-      }
-    }
-    return studies.first;
+  BibleStudy? _focusStudy() {
+    if (appState.primaryStudy != null) return appState.primaryStudy;
+    if (appState.studies.isNotEmpty) return appState.studies.first;
+    return null;
   }
 
   String _chapterLabel(BibleStudy study) {
@@ -63,6 +51,7 @@ class HomeScreen extends StatelessWidget {
             child: ListenableBuilder(
               listenable: appState,
               builder: (ctx, _) {
+                final primary = appState.primaryStudy;
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,6 +85,44 @@ class HomeScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: AppSpacing.md),
+
+                    // Locked registration details summary
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _AccountInfoRow(
+                            label: 'Voucher Code',
+                            value: appState.voucherCode ?? '—',
+                            locked: true,
+                          ),
+                          const SizedBox(height: 6),
+                          _AccountInfoRow(
+                            label: 'Primary Study',
+                            value: primary != null ? primary.title : '—',
+                            locked: true,
+                          ),
+                          const SizedBox(height: 6),
+                          _AccountInfoRow(
+                            label: 'Family',
+                            value: appState.family?.label ?? '—',
+                          ),
+                          const SizedBox(height: 6),
+                          _AccountInfoRow(
+                            label: 'Role',
+                            value: appState.memberRole?.label ?? '—',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
                     TextField(
                       controller: nameController,
                       textCapitalization: TextCapitalization.words,
@@ -173,7 +200,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final recommended = _recommendedStudy();
+    final focusStudy = _focusStudy();
     final completionPct = appState.overallCompletionPercentage;
 
     return Scaffold(
@@ -196,9 +223,17 @@ class HomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        appState.metadata?.theme.isNotEmpty == true
-                            ? appState.metadata!.theme
-                            : 'The Book of Joshua',
+                        [
+                          if (appState.family != null)
+                            '${appState.family!.label} Family',
+                          if (appState.memberRole != null)
+                            appState.memberRole!.label,
+                          if (appState.family == null &&
+                              appState.memberRole == null)
+                            appState.metadata?.theme.isNotEmpty == true
+                                ? appState.metadata!.theme
+                                : 'The Book of Joshua',
+                        ].join(' · '),
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -222,7 +257,6 @@ class HomeScreen extends StatelessWidget {
 
             const SizedBox(height: AppSpacing.md),
 
-            // Restrained sync status banner (auto-hides when online & synced)
             SyncStatusBanner(appState: appState, compact: true),
 
             const SizedBox(height: AppSpacing.md),
@@ -263,8 +297,8 @@ class HomeScreen extends StatelessWidget {
 
             const SizedBox(height: AppSpacing.lg),
 
-            // Continue Studying card
-            if (recommended != null) ...[
+            // Continue Studying card focused on primaryStudy
+            if (focusStudy != null) ...[
               Text(
                 'Continue Studying',
                 style: theme.textTheme.titleMedium,
@@ -277,20 +311,20 @@ class HomeScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _chapterLabel(recommended),
+                        _chapterLabel(focusStudy),
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: AppColors.crimson,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        recommended.title,
+                        focusStudy.title,
                         style: theme.textTheme.titleLarge,
                       ),
-                      if (recommended.scriptureReference.isNotEmpty) ...[
+                      if (focusStudy.scriptureReference.isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(
-                          recommended.scriptureReference,
+                          focusStudy.scriptureReference,
                           style: theme.textTheme.bodySmall,
                         ),
                       ],
@@ -304,7 +338,7 @@ class HomeScreen extends StatelessWidget {
                                   MaterialPageRoute<void>(
                                     builder: (_) => StudyReaderScreen(
                                       appState: appState,
-                                      study: recommended,
+                                      study: focusStudy,
                                     ),
                                   ),
                                 );
@@ -322,7 +356,7 @@ class HomeScreen extends StatelessWidget {
                                   MaterialPageRoute<void>(
                                     builder: (_) => QuizPackScreen(
                                       appState: appState,
-                                      study: recommended,
+                                      study: focusStudy,
                                     ),
                                   ),
                                 );
@@ -354,7 +388,7 @@ class HomeScreen extends StatelessWidget {
               onTap: () => onNavigateTab(1),
             ),
             const SizedBox(height: AppSpacing.xs),
-            if (recommended != null) ...[
+            if (focusStudy != null) ...[
               _ShortcutTile(
                 icon: Icons.fact_check_outlined,
                 title: 'Quiz Packs',
@@ -364,7 +398,7 @@ class HomeScreen extends StatelessWidget {
                     MaterialPageRoute<void>(
                       builder: (_) => QuizPackScreen(
                         appState: appState,
-                        study: recommended,
+                        study: focusStudy,
                       ),
                     ),
                   );
@@ -381,6 +415,46 @@ class HomeScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _AccountInfoRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool locked;
+
+  const _AccountInfoRow({
+    required this.label,
+    required this.value,
+    this.locked = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Text(
+          '$label: ',
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: AppColors.muted,
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: AppColors.ink,
+              fontWeight: FontWeight.w600,
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (locked)
+          const Icon(Icons.lock_outline, size: 14, color: AppColors.muted),
+      ],
     );
   }
 }

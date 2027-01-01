@@ -36,10 +36,13 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
       );
     }
 
+    final primary = widget.appState.primaryStudy;
     final activeStudy = (_selectedStudyId != null
             ? widget.appState.findStudyById(_selectedStudyId!)
             : null) ??
+        primary ??
         studies.first;
+
     final unlockState = widget.appState.dailyUnlockForStudy(activeStudy.id);
     final totalQuestions = activeStudy.dailyQuizzes.length;
     final completedCount = unlockState?.completedActivityIds.length ?? 0;
@@ -53,6 +56,46 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
         children: [
+          // Locked primary study + Family + Role banner
+          if (primary != null ||
+              widget.appState.family != null ||
+              widget.appState.memberRole != null) ...[
+            Card(
+              color: AppColors.surfaceSubtle,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (primary != null)
+                      Chip(
+                        avatar: const Icon(
+                          Icons.lock_outline,
+                          size: 16,
+                          color: AppColors.crimson,
+                        ),
+                        label: Text(
+                          'Primary: ${primary.isFrontMatter ? primary.title : 'Study ${primary.number}'}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    if (widget.appState.family != null)
+                      Chip(
+                        label: Text('${widget.appState.family!.label} Family'),
+                      ),
+                    if (widget.appState.memberRole != null)
+                      Chip(
+                        label: Text(widget.appState.memberRole!.label),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+
           DropdownButtonFormField<String>(
             initialValue: activeStudy.id,
             isExpanded: true,

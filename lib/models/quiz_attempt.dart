@@ -74,30 +74,140 @@ enum SyncStatus {
   }
 }
 
+enum MemberFamily {
+  faith,
+  love,
+  hope,
+  peace,
+  humility;
+
+  String get label {
+    switch (this) {
+      case MemberFamily.faith:
+        return 'Faith';
+      case MemberFamily.love:
+        return 'Love';
+      case MemberFamily.hope:
+        return 'Hope';
+      case MemberFamily.peace:
+        return 'Peace';
+      case MemberFamily.humility:
+        return 'Humility';
+    }
+  }
+
+  String get dbValue => name;
+
+  static MemberFamily? fromDbValue(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    switch (value.toLowerCase().trim()) {
+      case 'faith':
+        return MemberFamily.faith;
+      case 'love':
+        return MemberFamily.love;
+      case 'hope':
+        return MemberFamily.hope;
+      case 'peace':
+        return MemberFamily.peace;
+      case 'humility':
+        return MemberFamily.humility;
+      default:
+        return null;
+    }
+  }
+}
+
+enum MemberRole {
+  brother,
+  sister;
+
+  String get label {
+    switch (this) {
+      case MemberRole.brother:
+        return 'Brother';
+      case MemberRole.sister:
+        return 'Sister';
+    }
+  }
+
+  String get dbValue => name;
+
+  static MemberRole? fromDbValue(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    switch (value.toLowerCase().trim()) {
+      case 'brother':
+        return MemberRole.brother;
+      case 'sister':
+        return MemberRole.sister;
+      default:
+        return null;
+    }
+  }
+}
+
+enum LeaderboardScope {
+  general,
+  study,
+  family,
+  role;
+
+  String get label {
+    switch (this) {
+      case LeaderboardScope.general:
+        return 'General';
+      case LeaderboardScope.study:
+        return 'By Study';
+      case LeaderboardScope.family:
+        return 'By Family';
+      case LeaderboardScope.role:
+        return 'By Role';
+    }
+  }
+}
+
 class UserProfile {
   final String displayName;
   final bool onboardingCompleted;
   final String deviceId;
   final DateTime? lastSyncedAt;
+  final String? voucherCode;
+  final String? primaryStudyId;
+  final MemberFamily? family;
+  final MemberRole? memberRole;
 
   const UserProfile({
     required this.displayName,
     required this.onboardingCompleted,
     required this.deviceId,
     this.lastSyncedAt,
+    this.voucherCode,
+    this.primaryStudyId,
+    this.family,
+    this.memberRole,
   });
+
+  bool get isRegistered =>
+      onboardingCompleted && voucherCode != null && voucherCode!.isNotEmpty;
 
   UserProfile copyWith({
     String? displayName,
     bool? onboardingCompleted,
     String? deviceId,
     DateTime? lastSyncedAt,
+    String? voucherCode,
+    String? primaryStudyId,
+    MemberFamily? family,
+    MemberRole? memberRole,
   }) {
     return UserProfile(
       displayName: displayName ?? this.displayName,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       deviceId: deviceId ?? this.deviceId,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+      voucherCode: voucherCode ?? this.voucherCode,
+      primaryStudyId: primaryStudyId ?? this.primaryStudyId,
+      family: family ?? this.family,
+      memberRole: memberRole ?? this.memberRole,
     );
   }
 }
@@ -297,6 +407,8 @@ class LeaderboardEntry {
   final int? durationSeconds;
   final DateTime achievedAt;
   final int rank;
+  final MemberFamily? family;
+  final MemberRole? memberRole;
 
   const LeaderboardEntry({
     required this.studyId,
@@ -309,6 +421,8 @@ class LeaderboardEntry {
     this.durationSeconds,
     required this.achievedAt,
     required this.rank,
+    this.family,
+    this.memberRole,
   });
 
   factory LeaderboardEntry.fromJson(Map<String, dynamic> json) {
@@ -326,6 +440,8 @@ class LeaderboardEntry {
           ? DateTime.parse(json['achieved_at'] as String).toLocal()
           : DateTime.now(),
       rank: (json['rank'] as num?)?.toInt() ?? 1,
+      family: MemberFamily.fromDbValue(json['family'] as String?),
+      memberRole: MemberRole.fromDbValue(json['member_role'] as String?),
     );
   }
 }

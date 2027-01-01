@@ -1,3 +1,4 @@
+import 'package:bible_study_app/models/models.dart';
 import 'package:bible_study_app/screens/onboarding_screen.dart';
 import 'package:bible_study_app/screens/shell_screen.dart';
 import 'package:bible_study_app/services/database_service.dart';
@@ -21,7 +22,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('OnboardingScreen validates and submits display name',
+  testWidgets(
+      'OnboardingScreen rejects invalid voucher and accepts valid CYB voucher',
       (tester) async {
     late DatabaseService db;
     late AppState appState;
@@ -42,18 +44,39 @@ void main() {
       ),
     );
 
-    expect(find.text('Welcome'), findsOneWidget);
-    expect(find.text('Begin Studying'), findsOneWidget);
+    expect(find.text('Member Registration'), findsOneWidget);
+    expect(find.text('Unlock & Begin Studying'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextFormField), 'Hannah');
+    // 1. Invalid voucher should be rejected
+    await tester.enterText(find.byType(TextFormField).first, 'INVALID123');
+    await tester.enterText(find.byType(TextFormField).last, 'Hannah');
+    await tester.ensureVisible(find.text('Unlock & Begin Studying'));
+    await tester.tap(find.text('Unlock & Begin Studying'));
+    await tester.pump();
+
+    expect(appState.isRegistered, isFalse);
+    expect(
+      find.text('Invalid CYB voucher code (format: CYB + 6 digits).'),
+      findsOneWidget,
+    );
+
+    // 2. Valid CYB voucher + Family + Role unlocks the app
+    await tester.enterText(find.byType(TextFormField).first, 'CYB117390');
+    await tester.tap(find.text('Love'));
+    await tester.tap(find.text('Sister'));
+    await tester.pump();
+
+    await tester.ensureVisible(find.text('Unlock & Begin Studying'));
     await tester.runAsync(() async {
-      await tester.tap(find.text('Begin Studying'));
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+      await tester.tap(find.text('Unlock & Begin Studying'));
     });
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
 
-    expect(appState.onboardingCompleted, isTrue);
+    expect(appState.isRegistered, isTrue);
     expect(appState.displayName, 'Hannah');
+    expect(appState.voucherCode, 'CYB117390');
+    expect(appState.family, MemberFamily.love);
+    expect(appState.memberRole, MemberRole.sister);
 
     await tester.runAsync(() async {
       await db.close();
@@ -71,7 +94,13 @@ void main() {
       );
       await db.init();
       appState = AppState(databaseService: db);
-      await appState.completeOnboarding('Daniel');
+      await appState.completeOnboarding(
+        name: 'Daniel',
+        voucherCode: 'CYB117390',
+        primaryStudyId: 'study-1',
+        family: MemberFamily.faith,
+        memberRole: MemberRole.brother,
+      );
     });
 
     await tester.pumpWidget(
@@ -88,15 +117,15 @@ void main() {
     expect(find.text('Leaderboard'), findsOneWidget);
 
     await tester.tap(find.text('Studies'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(find.text('Bible Studies'), findsWidgets);
 
     await tester.tap(find.text('Progress'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(find.text('Per-Chapter Breakdown'), findsOneWidget);
 
     await tester.tap(find.text('Leaderboard'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(find.text('Leaderboard'), findsWidgets);
 
     await tester.runAsync(() async {

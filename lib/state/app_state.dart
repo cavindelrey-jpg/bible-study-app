@@ -5,11 +5,14 @@ import '../models/models.dart';
 import '../services/content_loader.dart';
 import '../services/daily_unlock_service.dart';
 import '../services/database_service.dart';
+import '../services/scripture_hymn_loader.dart';
 import '../services/supabase_sync_service.dart';
 import '../services/text_comparison_engine.dart';
+import '../services/voucher_service.dart';
 
 class AppState extends ChangeNotifier {
   final ContentLoader contentLoader;
+  final ScriptureHymnLoader scriptureHymnLoader;
   final DatabaseService databaseService;
   final DailyUnlockService dailyUnlockService;
   final SupabaseSyncService syncService;
@@ -23,6 +26,7 @@ class AppState extends ChangeNotifier {
   String? _contentError;
 
   StudyContentBundle? _contentBundle;
+  Map<String, StudyScriptureHymn> _scriptureHymns = const {};
   UserProfile _userProfile = const UserProfile(
     displayName: '',
     onboardingCompleted: false,
@@ -42,6 +46,7 @@ class AppState extends ChangeNotifier {
 
   factory AppState({
     ContentLoader? contentLoader,
+    ScriptureHymnLoader? scriptureHymnLoader,
     DatabaseService? databaseService,
     DailyUnlockService? dailyUnlockService,
     SupabaseSyncService? syncService,
@@ -51,6 +56,7 @@ class AppState extends ChangeNotifier {
     final db = databaseService ?? DatabaseService();
     return AppState._(
       contentLoader: contentLoader ?? const ContentLoader(),
+      scriptureHymnLoader: scriptureHymnLoader ?? const ScriptureHymnLoader(),
       databaseService: db,
       dailyUnlockService: dailyUnlockService ?? DailyUnlockService(db),
       syncService: syncService ?? SupabaseSyncService(db),
@@ -62,6 +68,7 @@ class AppState extends ChangeNotifier {
 
   AppState._({
     required this.contentLoader,
+    required this.scriptureHymnLoader,
     required this.databaseService,
     required this.dailyUnlockService,
     required this.syncService,
@@ -83,7 +90,18 @@ class AppState extends ChangeNotifier {
 
   UserProfile get userProfile => _userProfile;
   bool get onboardingCompleted => _userProfile.onboardingCompleted;
+  bool get isRegistered => _userProfile.isRegistered;
   String get displayName => _userProfile.displayName;
+  String? get voucherCode => _userProfile.voucherCode;
+  MemberFamily? get family => _userProfile.family;
+  MemberRole? get memberRole => _userProfile.memberRole;
+  BibleStudy? get primaryStudy => _userProfile.primaryStudyId != null
+      ? findStudyById(_userProfile.primaryStudyId!)
+      : null;
+
+  StudyScriptureHymn? scriptureHymnForStudy(String studyId) {
+    return _scriptureHymns[studyId];
+  }
 
   SyncStatus get syncStatus => _syncStatus;
   SyncStatus get contentStatus => _contentStatus;
@@ -153,6 +171,8 @@ class AppState extends ChangeNotifier {
       _contentError = e.toString();
     }
 
+    _scriptureHymns = await scriptureHymnLoader.loadFromAssets();
+
     await refreshProgressAndUnlocks();
 
     // Check connectivity and start listener without blocking offline startup.
@@ -213,18 +233,36 @@ class AppState extends ChangeNotifier {
   // User Profile & Onboarding
   // ---------------------------------------------------------------------------
 
-  Future<void> completeOnboarding(String name) async {
+  Future<bool> completeOnboarding({
+    required String name,
+    required String voucherCode,
+    required String primaryStudyId,
+    required MemberFamily family,
+    required MemberRole memberRole,
+  }) async {
     final trimmed = name.trim();
-    if (trimmed.length < 2) return;
+    if (trimmed.length < 2) return false;
+    if (!VoucherService.isValid(voucherCode)) return false;
+    final normalizedVoucher = VoucherService.normalize(voucherCode);
+
     await databaseService.saveUserProfile(
       displayName: trimmed,
       onboardingCompleted: true,
+      voucherCode: normalizedVoucher,
+      primaryStudyId: primaryStudyId,
+      family: family,
+      memberRole: memberRole,
     );
     _userProfile = _userProfile.copyWith(
       displayName: trimmed,
       onboardingCompleted: true,
+      voucherCode: normalizedVoucher,
+      primaryStudyId: primaryStudyId,
+      family: family,
+      memberRole: memberRole,
     );
     notifyListeners();
+    return true;
   }
 
   Future<void> updateDisplayName(String name) async {
@@ -402,18 +440,116 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> refreshLeaderboard({
+    LeaderboardScope scope = LeaderboardScope.general,
     String? studyId,
     QuizCategory? category,
+    MemberFamily? family,
+    MemberRole? role,
   }) async {
-    if (!syncService.isConfigured || !_isOnline) {
-      _leaderboard = const [];
-      notifyListeners();
-      return;
+    List<LeaderboardEntry> entries = const [];
+
+    if (syncService.isConfigured && _isOnline) {
+      entries = await syncService.fetchLeaderboard(
+        studyId: scope == LeaderboardScope.study ? studyId : null,
+        category: category,
+      );
     }
-    _leaderboard = await syncService.fetchLeaderboard(
-      studyId: studyId,
-      category: category,
-    );
+
+    if (entries.isEmpty) {
+      entries = _buildLocalLeaderboardPreview(
+        scope: scope,
+        studyId: studyId,
+        category: category,
+        family: family,
+        role: role,
+      );
+    } else {
+      entries = entries.where((e) {
+        if (scope == LeaderboardScope.study &&
+            studyId != null &&
+            e.studyId != studyId) {
+          return false;
+        }
+        if (scope == LeaderboardScope.family &&
+            family != null &&
+            e.family != family) {
+          return false;
+        }
+        if (scope == LeaderboardScope.role &&
+            role != null &&
+            e.memberRole != role) {
+          return false;
+        }
+        return true;
+      }).toList(growable: false);
+    }
+
+    _leaderboard = entries;
     notifyListeners();
+  }
+
+  List<LeaderboardEntry> _buildLocalLeaderboardPreview({
+    required LeaderboardScope scope,
+    String? studyId,
+    QuizCategory? category,
+    MemberFamily? family,
+    MemberRole? role,
+  }) {
+    if (scope == LeaderboardScope.family &&
+        family != null &&
+        _userProfile.family != family) {
+      return const [];
+    }
+    if (scope == LeaderboardScope.role &&
+        role != null &&
+        _userProfile.memberRole != role) {
+      return const [];
+    }
+
+    final bestByKey = <String, QuizAttempt>{};
+    for (final attempt in _recentAttempts) {
+      if (scope == LeaderboardScope.study &&
+          studyId != null &&
+          attempt.studyId != studyId) {
+        continue;
+      }
+      if (category != null && attempt.category != category) {
+        continue;
+      }
+      final key = '${attempt.studyId}|${attempt.category.dbValue}';
+      final existing = bestByKey[key];
+      if (existing == null || attempt.score > existing.score) {
+        bestByKey[key] = attempt;
+      }
+    }
+
+    final sorted = bestByKey.values.toList()
+      ..sort((a, b) {
+        final cmpScore = b.score.compareTo(a.score);
+        if (cmpScore != 0) return cmpScore;
+        return b.accuracyPct.compareTo(a.accuracyPct);
+      });
+
+    final name = _userProfile.displayName.isNotEmpty
+        ? _userProfile.displayName
+        : 'You';
+
+    return [
+      for (var i = 0; i < sorted.length; i++)
+        LeaderboardEntry(
+          studyId: sorted[i].studyId,
+          studyTitle: findStudyById(sorted[i].studyId)?.title ?? sorted[i].studyId,
+          quizCategory: sorted[i].category,
+          displayName: name,
+          score: sorted[i].score,
+          maxScore: sorted[i].maxScore,
+          accuracyPct: sorted[i].accuracyPct,
+          durationSeconds: sorted[i].durationSeconds,
+          achievedAt: sorted[i].completedAt,
+          rank: i + 1,
+          family: _userProfile.family,
+          memberRole: _userProfile.memberRole,
+        ),
+    ];
   }
 }
