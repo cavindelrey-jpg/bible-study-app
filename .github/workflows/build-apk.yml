@@ -168,3 +168,105 @@ jobs:
           name: bible-study-app-arm64-release
           path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           retention-days: 30
+
+  build-ios-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter 3.47.6
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+
+      - name: Generate Clean iOS Project Scaffolding
+        run: |
+          set -euo pipefail
+          if [ ! -f ios/Runner.xcodeproj/project.pbxproj ]; then
+            flutter create --platforms=ios --org com.cavindelrey --project-name bible_study_app .
+          fi
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Bible Study" ios/Runner/Info.plist \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Bible Study" ios/Runner/Info.plist
+          sed -i '' 's/com\.cavindelrey\.bibleStudyApp/com.cavindelrey.biblestudy/g' ios/Runner.xcodeproj/project.pbxproj
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 12\.0;/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g' ios/Runner.xcodeproj/project.pbxproj
+
+      - name: Generate Undistorted iOS App Icons from assets/branding/logo.png
+        run: |
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          import json, os
+          from PIL import Image, ImageOps
+
+          src_path = "assets/branding/logo.png"
+          icon_dir = "ios/Runner/Assets.xcassets/AppIcon.appiconset"
+          os.makedirs(icon_dir, exist_ok=True)
+
+          im = Image.open(src_path).convert("RGBA")
+
+          def make_ios_icon(img, size):
+              # iOS App Store icons must be opaque RGB (no alpha channel)
+              canvas = Image.new("RGBA", (size, size), (255, 255, 255, 255))
+              inner = max(1, int(round(size * 0.88)))
+              fitted = ImageOps.contain(img, (inner, inner), method=Image.Resampling.LANCZOS)
+              offset = ((size - fitted.width) // 2, (size - fitted.height) // 2)
+              canvas.paste(fitted, offset, fitted)
+              return canvas.convert("RGB")
+
+          contents_path = os.path.join(icon_dir, "Contents.json")
+          with open(contents_path) as f:
+              contents = json.load(f)
+
+          for entry in contents.get("images", []):
+              filename = entry.get("filename")
+              size_str = entry.get("size", "")
+              scale_str = entry.get("scale", "1x")
+              if not filename or "x" not in size_str:
+                  continue
+              base_pt = float(size_str.split("x")[0])
+              scale = float(scale_str.replace("x", ""))
+              px = int(round(base_pt * scale))
+              make_ios_icon(im, px).save(os.path.join(icon_dir, filename), format="PNG", optimize=True)
+
+          print("Generated all iOS AppIcon.appiconset PNGs from assets/branding/logo.png")
+          PY
+
+      - name: Get Dependencies
+        run: flutter pub get
+
+      - name: Build iOS Release App (No Codesign)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [ -n "${SUPABASE_URL:-}" ]; then
+            EXTRA_ARGS+=("--dart-define=SUPABASE_URL=${SUPABASE_URL}")
+          fi
+          if [ -n "${SUPABASE_ANON_KEY:-}" ]; then
+            EXTRA_ARGS+=("--dart-define=SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}")
+          fi
+          flutter build ios --release --no-codesign "${EXTRA_ARGS[@]}"
+
+      - name: Package & Verify Unsigned IPA
+        run: |
+          set -euo pipefail
+          mkdir -p build/ios/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa/Payload/Runner.app
+          (cd build/ios/ipa && zip -r -q bible-study-app-ios.ipa Payload)
+          IPA="build/ios/ipa/bible-study-app-ios.ipa"
+          ls -lh "$IPA"
+          test -s "$IPA"
+          unzip -t -q "$IPA" && echo "IPA ZIP integrity OK"
+          unzip -l "$IPA" | grep -q "Payload/Runner.app/Runner" && echo "Payload/Runner.app/Runner verified"
+
+      - name: Upload iOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bible-study-app-ios-ipa
+          path: build/ios/ipa/bible-study-app-ios.ipa
+          retention-days: 30

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
-import '../widgets/diff_result_view.dart';
 import '../widgets/study_progress_bar.dart';
 
 class StructuralQuizScreen extends StatefulWidget {
@@ -24,7 +23,7 @@ class _StructuralQuizScreenState extends State<StructuralQuizScreen> {
   int _index = 0;
   int _passedCount = 0;
   bool _finished = false;
-  TextComparisonResult? _result;
+  StructuralEvaluationResult? _result;
   late DateTime _startedAt;
 
   List<StructuralQuestion> get _questions => widget.study.structuralQuizzes;
@@ -43,9 +42,10 @@ class _StructuralQuizScreenState extends State<StructuralQuizScreen> {
 
   void _checkAnswer() {
     final question = _questions[_index];
-    final res = widget.appState.evaluateMemorisation(
-      expectedText: question.expectedText,
-      actualText: _answerController.text,
+    final res = widget.appState.evaluateStructuralAnswer(
+      expectedAnswer: question.expectedAnswer,
+      keyPoints: question.keyPoints,
+      actualAnswer: _answerController.text,
     );
     setState(() {
       _result = res;
@@ -100,8 +100,8 @@ class _StructuralQuizScreenState extends State<StructuralQuizScreen> {
 
     if (_questions.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Verbatim Memorisation')),
-        body: const Center(child: Text('No memorisation passages available.')),
+        appBar: AppBar(title: const Text('Structural Quiz')),
+        body: const Center(child: Text('No structural questions available.')),
       );
     }
 
@@ -109,7 +109,7 @@ class _StructuralQuizScreenState extends State<StructuralQuizScreen> {
       final pct = (_passedCount / _questions.length) * 100.0;
       return Scaffold(
         appBar: AppBar(
-          title: Text('Study ${widget.study.number} · Memorisation'),
+          title: Text('${widget.study.title} · Structural'),
         ),
         body: SafeArea(
           child: Padding(
@@ -119,19 +119,19 @@ class _StructuralQuizScreenState extends State<StructuralQuizScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
-                  pct >= 75 ? Icons.verified_outlined : Icons.edit_note,
+                  pct >= 75 ? Icons.verified_outlined : Icons.short_text,
                   size: 56,
                   color: pct >= 75 ? AppColors.sage : AppColors.crimson,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
-                  'Memorisation Session Complete',
+                  'Structural Quiz Complete',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.headlineMedium,
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  '$_passedCount of ${_questions.length} passages passed (${pct.toStringAsFixed(0)}%)',
+                  '$_passedCount of ${_questions.length} answers passed (${pct.toStringAsFixed(0)}%)',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleLarge?.copyWith(
                     color: AppColors.crimson,
@@ -155,10 +155,11 @@ class _StructuralQuizScreenState extends State<StructuralQuizScreen> {
     }
 
     final question = _questions[_index];
+    final res = _result;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Memorisation · ${_index + 1} of ${_questions.length}'),
+        title: Text('Structural · ${_index + 1} of ${_questions.length}'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -171,47 +172,36 @@ class _StructuralQuizScreenState extends State<StructuralQuizScreen> {
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (question.context.isNotEmpty) ...[
-                        Text(
-                          question.context,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: AppColors.crimson,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                      ],
-                      Text(
-                        question.prompt,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ],
+                  child: Text(
+                    question.prompt,
+                    style: theme.textTheme.titleLarge,
                   ),
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: _answerController,
-                minLines: 4,
-                maxLines: 8,
-                enabled: _result == null,
+                minLines: 2,
+                maxLines: 5,
+                enabled: res == null,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
-                  labelText: 'Type the passage verbatim',
-                  hintText: 'Write the exact wording from the study…',
+                  labelText: 'Your short written answer',
+                  hintText: 'Answer in your own words…',
                   alignLabelWithHint: true,
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              if (_result == null)
+              if (res == null)
                 FilledButton(
                   onPressed: _checkAnswer,
-                  child: const Text('Check Verbatim Accuracy'),
+                  child: const Text('Check Answer'),
                 )
               else ...[
-                DiffResultView(result: _result!),
+                _StructuralFeedbackCard(
+                  result: res,
+                  explanation: question.explanation,
+                ),
                 const SizedBox(height: AppSpacing.md),
                 Row(
                   children: [
@@ -227,8 +217,8 @@ class _StructuralQuizScreenState extends State<StructuralQuizScreen> {
                         onPressed: _next,
                         child: Text(
                           _index + 1 < _questions.length
-                              ? 'Next Passage'
-                              : 'Finish Session',
+                              ? 'Next Question'
+                              : 'Finish Quiz',
                         ),
                       ),
                     ),
@@ -239,6 +229,137 @@ class _StructuralQuizScreenState extends State<StructuralQuizScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _StructuralFeedbackCard extends StatelessWidget {
+  final StructuralEvaluationResult result;
+  final String explanation;
+
+  const _StructuralFeedbackCard({
+    required this.result,
+    required this.explanation,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final statusColor = result.passed ? AppColors.sage : AppColors.crimson;
+    final statusBg = result.passed ? AppColors.sageSoft : AppColors.crimsonSoft;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: statusBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                result.passed ? Icons.check_circle_outline : Icons.info_outline,
+                color: statusColor,
+                size: 26,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${result.scorePercentage.toStringAsFixed(0)}% Match · ${result.passed ? 'Passed' : 'Needs Review'}',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: statusColor,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      result.feedback,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (result.matchedKeyPoints.isNotEmpty ||
+            result.missedKeyPoints.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ...result.matchedKeyPoints.map(
+                (kp) => Chip(
+                  backgroundColor: AppColors.sageSoft,
+                  label: Text(
+                    '✓ $kp',
+                    style: const TextStyle(
+                      color: AppColors.sage,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              ...result.missedKeyPoints.map(
+                (kp) => Chip(
+                  backgroundColor: AppColors.amberSoft,
+                  label: Text(
+                    '• $kp',
+                    style: const TextStyle(
+                      color: AppColors.amber,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: AppSpacing.sm),
+        Card(
+          color: AppColors.surfaceSubtle,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Model Answer',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: AppColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SelectableText(
+                  result.expectedAnswer,
+                  style: theme.textTheme.bodyMedium,
+                ),
+                if (explanation.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Explanation',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: AppColors.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(explanation, style: theme.textTheme.bodySmall),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

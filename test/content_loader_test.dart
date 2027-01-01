@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const loader = ContentLoader();
 
-  group('ContentLoader', () {
-    test('parses bundled studies_and_quizzes.json with all 11 studies and 550 quizzes',
+  group('ContentLoader v2.0.0', () {
+    test('parses bundled studies_and_quizzes.json with 15 chapters and 1,155 quizzes',
         () {
       final file = File('assets/data/studies_and_quizzes.json');
       expect(file.existsSync(), isTrue);
@@ -14,28 +14,32 @@ void main() {
       final rawJson = file.readAsStringSync();
       final bundle = loader.parseJsonString(rawJson);
 
-      expect(bundle.studies.length, 11);
-      expect(bundle.metadata.totalStudies, 11);
+      expect(bundle.metadata.schemaVersion, '2.0.0');
+      expect(bundle.metadata.totalChapters, 15);
+      expect(bundle.studies.length, 15);
       expect(bundle.metadata.theme, 'Courage');
-      expect(bundle.frontMatter.allSections.length, 4);
 
       var totalMcq = 0;
       var totalStruct = 0;
+      var totalEssay = 0;
       var totalDaily = 0;
       for (final study in bundle.studies) {
         expect(study.id, isNotEmpty);
         expect(study.title, isNotEmpty);
-        expect(study.mcqQuizzes.length, 20);
-        expect(study.structuralQuizzes.length, 20);
-        expect(study.dailyQuizzes.length, 10);
+        expect(study.sections, isNotEmpty);
+        expect(study.fullText, isNotEmpty);
+        expect(study.dailyQuizzes.length, 15);
         totalMcq += study.mcqQuizzes.length;
         totalStruct += study.structuralQuizzes.length;
+        totalEssay += study.essayQuizzes.length;
         totalDaily += study.dailyQuizzes.length;
       }
 
-      expect(totalMcq, 220);
-      expect(totalStruct, 220);
-      expect(totalDaily, 110);
+      expect(totalMcq, 277);
+      expect(totalStruct, 390);
+      expect(totalEssay, 263);
+      expect(totalDaily, 225);
+      expect(totalMcq + totalStruct + totalEssay + totalDaily, 1155);
     });
 
     test('throws ContentLoadException on empty or invalid JSON', () {

@@ -14,11 +14,15 @@ class StudiesScreen extends StatelessWidget {
     required this.appState,
   });
 
+  String _chapterLabel(BibleStudy study) {
+    if (study.isFrontMatter) return 'Chapter · Front Matter';
+    return 'Bible Study ${study.number}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final studies = appState.studies;
-    final frontMatter = appState.frontMatter;
 
     return Scaffold(
       appBar: AppBar(
@@ -27,53 +31,6 @@ class StudiesScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
         children: [
-          if (frontMatter != null) ...[
-            Card(
-              color: AppColors.surfaceSubtle,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => _FrontMatterReaderScreen(
-                        frontMatter: frontMatter,
-                      ),
-                    ),
-                  );
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.auto_stories_outlined,
-                        color: AppColors.crimson,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Book Front Matter & Introduction',
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Acknowledgment, Editorial, Introduction to Joshua, Moses & Joshua',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.chevron_right, color: AppColors.muted),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
           if (studies.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
@@ -101,7 +58,7 @@ class StudiesScreen extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Bible Study ${study.number}',
+                              _chapterLabel(study),
                               style: theme.textTheme.labelMedium?.copyWith(
                                 color: AppColors.crimson,
                               ),
@@ -172,70 +129,6 @@ class StudiesScreen extends StatelessWidget {
                 ),
               );
             }),
-        ],
-      ),
-    );
-  }
-}
-
-class _FrontMatterReaderScreen extends StatelessWidget {
-  final FrontMatter frontMatter;
-
-  const _FrontMatterReaderScreen({required this.frontMatter});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final sections = frontMatter.allSections;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Introduction & Front Matter'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: [
-          if (frontMatter.leadInBlurb.isNotEmpty) ...[
-            Card(
-              color: AppColors.surfaceSubtle,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: SelectableText(
-                  frontMatter.leadInBlurb,
-                  style: theme.textTheme.bodyLarge,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          ...sections.map(
-            (section) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(section.title, style: theme.textTheme.titleLarge),
-                      if (section.pages.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          'Pages ${section.pages}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                      const SizedBox(height: AppSpacing.sm),
-                      SelectableText(
-                        section.content,
-                        style: theme.textTheme.bodyLarge,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );

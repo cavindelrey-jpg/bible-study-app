@@ -22,20 +22,152 @@ class HomeScreen extends StatelessWidget {
     final studies = appState.studies;
     if (studies.isEmpty) return null;
 
-    // Prefer the most recently attempted study if available.
     if (appState.recentAttempts.isNotEmpty) {
       final latestId = appState.recentAttempts.first.studyId;
       final found = appState.findStudyById(latestId);
       if (found != null) return found;
     }
 
-    // Otherwise, first incomplete study.
     for (final study in studies) {
       if (appState.progressForStudy(study.id).overallCompletionRatio < 1.0) {
         return study;
       }
     }
     return studies.first;
+  }
+
+  String _chapterLabel(BibleStudy study) {
+    if (study.isFrontMatter) return 'Front Matter';
+    return 'Bible Study ${study.number}';
+  }
+
+  Future<void> _openAccountSheet(BuildContext context) async {
+    final nameController = TextEditingController(text: appState.displayName);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        final theme = Theme.of(sheetCtx);
+        return Padding(
+          padding: EdgeInsets.only(
+            left: AppSpacing.lg,
+            right: AppSpacing.lg,
+            top: AppSpacing.lg,
+            bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + AppSpacing.lg,
+          ),
+          child: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: appState,
+              builder: (ctx, _) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const CircleAvatar(
+                          backgroundColor: AppColors.crimsonSoft,
+                          child: Icon(
+                            Icons.person_outline,
+                            color: AppColors.crimson,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Account', style: theme.textTheme.titleLarge),
+                              Text(
+                                appState.syncStatus.label,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.of(sheetCtx).pop(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: nameController,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Display name',
+                        hintText: 'Enter your name',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    FilledButton(
+                      onPressed: () async {
+                        final trimmed = nameController.text.trim();
+                        if (trimmed.length >= 2) {
+                          await appState.updateDisplayName(trimmed);
+                          if (sheetCtx.mounted) {
+                            Navigator.of(sheetCtx).pop();
+                          }
+                        }
+                      },
+                      child: const Text('Save Display Name'),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    const Divider(),
+                    const SizedBox(height: AppSpacing.sm),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Online Sync Status',
+                                style: theme.textTheme.titleSmall,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                appState.isBackendConfigured
+                                    ? (appState.isOnline
+                                        ? 'Online · ${appState.pendingSyncCount} pending'
+                                        : 'Offline · ${appState.pendingSyncCount} queued locally')
+                                    : 'Local offline mode · All studies & quizzes ready',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (appState.isBackendConfigured && appState.isOnline)
+                          OutlinedButton(
+                            onPressed: () => appState.syncNow(),
+                            child: const Text('Sync Now'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(sheetCtx).pop();
+                        onNavigateTab(4);
+                      },
+                      icon: const Icon(Icons.emoji_events_outlined, size: 18),
+                      label: const Text('Compare on Leaderboard'),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+    nameController.dispose();
   }
 
   @override
@@ -49,7 +181,7 @@ class HomeScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.md),
           children: [
-            // Calm personal greeting header
+            // Calm personal greeting header with Account button
             Row(
               children: [
                 const LogoBadge(size: 48),
@@ -70,6 +202,19 @@ class HomeScreen extends StatelessWidget {
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Account',
+                  onPressed: () => _openAccountSheet(context),
+                  icon: const CircleAvatar(
+                    radius: 18,
+                    backgroundColor: AppColors.surfaceSubtle,
+                    child: Icon(
+                      Icons.person_outline,
+                      size: 20,
+                      color: AppColors.crimson,
+                    ),
                   ),
                 ),
               ],
@@ -108,7 +253,7 @@ class HomeScreen extends StatelessWidget {
                     StudyProgressBar(progress: completionPct / 100.0),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      '${appState.studies.length} studies available · ${appState.totalCompletedQuizzes} quiz milestones completed',
+                      '${appState.studies.length} chapters available · ${appState.totalCompletedQuizzes} quiz milestones completed',
                       style: theme.textTheme.bodySmall,
                     ),
                   ],
@@ -132,7 +277,7 @@ class HomeScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Bible Study ${recommended.number}',
+                        _chapterLabel(recommended),
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: AppColors.crimson,
                         ),
@@ -164,7 +309,8 @@ class HomeScreen extends StatelessWidget {
                                   ),
                                 );
                               },
-                              icon: const Icon(Icons.menu_book_outlined, size: 18),
+                              icon:
+                                  const Icon(Icons.menu_book_outlined, size: 18),
                               label: const Text('Read Study'),
                             ),
                           ),
@@ -204,7 +350,7 @@ class HomeScreen extends StatelessWidget {
               icon: Icons.menu_book_outlined,
               title: 'Bible Studies',
               subtitle:
-                  'Read all ${appState.studies.length} studies and book introduction',
+                  'Read all ${appState.studies.length} chapters & exam papers',
               onTap: () => onNavigateTab(1),
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -212,7 +358,7 @@ class HomeScreen extends StatelessWidget {
               _ShortcutTile(
                 icon: Icons.fact_check_outlined,
                 title: 'Quiz Packs',
-                subtitle: 'MCQ & verbatim memorisation for each study',
+                subtitle: 'MCQ, Structural, and Essay recall for each chapter',
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -228,8 +374,8 @@ class HomeScreen extends StatelessWidget {
             ],
             _ShortcutTile(
               icon: Icons.today_outlined,
-              title: 'Daily Quiz',
-              subtitle: 'Up to 3 daily activities unlocked per day',
+              title: 'Daily Exam',
+              subtitle: '15-question mixed daily test per chapter',
               onTap: () => onNavigateTab(2),
             ),
           ],

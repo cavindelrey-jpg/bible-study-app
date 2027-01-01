@@ -41,6 +41,11 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     }
   }
 
+  String _chapterShortLabel(BibleStudy s) {
+    if (s.isFrontMatter) return s.title;
+    return 'Study ${s.number}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -63,23 +68,28 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
         children: [
-          // Filters
           Row(
             children: [
               Expanded(
                 child: DropdownButtonFormField<String?>(
                   initialValue: _selectedStudyId,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Study'),
+                  decoration: const InputDecoration(labelText: 'Chapter'),
                   items: [
                     const DropdownMenuItem<String?>(
                       value: null,
-                      child: Text('All Studies', overflow: TextOverflow.ellipsis),
+                      child: Text(
+                        'All Chapters',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     ...widget.appState.studies.map(
                       (s) => DropdownMenuItem<String?>(
                         value: s.id,
-                        child: Text('Study ${s.number}', overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          _chapterShortLabel(s),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],
@@ -98,7 +108,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                   items: [
                     const DropdownMenuItem<QuizCategory?>(
                       value: null,
-                      child: Text('All'),
+                      child: Text('All', overflow: TextOverflow.ellipsis),
                     ),
                     ...QuizCategory.values.map(
                       (c) => DropdownMenuItem<QuizCategory?>(
@@ -142,7 +152,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'All Bible studies, MCQ quizzes, verbatim memorisation, and daily activities remain fully available offline on your device.',
+                      'All Bible studies, MCQ, Structural, Essay, and Daily Exams remain fully available offline on your device.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodySmall,
                     ),

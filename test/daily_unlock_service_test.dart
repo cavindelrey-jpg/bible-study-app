@@ -4,29 +4,37 @@ import 'package:bible_study_app/services/database_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-BibleStudy _buildSampleStudy() {
+BibleStudy _buildSampleStudy(String id, int number) {
   return BibleStudy(
-    id: 'study-2',
-    number: 2,
-    title: "Answer God's Call",
-    scriptureReference: 'Joshua 1:10-18',
-    psalm: 'Psalm 95:1-9',
-    hymn: 'CHB 409',
-    pages: '18-22',
+    id: id,
+    number: number,
+    category: 'bible-study',
+    title: 'Sample Study $number',
+    scriptureReference: 'Joshua 1:1-9',
+    psalm: 'Psalm 27',
+    hymn: 'CHB 352',
     objectives: const ['Obj 1'],
-    bibleReferences: const ['Joshua 1:10-18'],
+    bibleReferences: const ['Joshua 1:1-9'],
     discussionQuestions: const ['Q1'],
-    fullText: 'Full text',
+    sections: const [
+      StudySection(heading: 'Intro', paragraphs: ['Paragraph 1']),
+    ],
+    fullText: 'Paragraph 1',
     mcqQuizzes: const [],
     structuralQuizzes: const [],
+    essayQuizzes: const [],
     dailyQuizzes: [
-      for (var day = 1; day <= 10; day++)
+      for (var day = 1; day <= 15; day++)
         DailyActivity(
-          id: 'study-2-daily-$day',
+          id: '$id-daily-$day',
           day: day,
-          type: DailyActivityType.mcq,
+          type: day <= 6
+              ? DailyActivityType.mcq
+              : (day <= 12
+                  ? DailyActivityType.structural
+                  : DailyActivityType.essay),
           question: 'Question $day',
-          options: const ['A', 'B'],
+          options: const ['A', 'B', 'C', 'D'],
           correctIndex: 0,
           explanation: 'Exp',
         ),
@@ -40,7 +48,12 @@ void main() {
   late DatabaseService db;
   late DateTime fakeNow;
   late DailyUnlockService service;
-  final study = _buildSampleStudy();
+  final studies = [
+    _buildSampleStudy('study-1', 1),
+    _buildSampleStudy('study-2', 2),
+    _buildSampleStudy('study-3', 3),
+    _buildSampleStudy('study-4', 4),
+  ];
 
   setUp(() async {
     fakeNow = DateTime(2026, 4, 1, 9, 0);
@@ -56,73 +69,68 @@ void main() {
     await db.close();
   });
 
-  test('unlocks max 3 activities on day 1 and blocks 4th until next day',
+  test('allows up to 3 full 15-question daily exams (45 questions) per day',
       () async {
-    final initial = await service.getUnlockState(study);
-    expect(initial.unlockedActivityIds.length, 3);
-    expect(initial.remainingToday, 3);
-
     for (var i = 0; i < 3; i++) {
-      final ok = await service.completeDailyActivity(
+      final study = studies[i];
+      final ok = await service.completeDailyExam(
         study: study,
-        activity: study.dailyQuizzes[i],
-        score: 1,
-        maxScore: 1,
+        scoresByActivityId: {
+          for (final q in study.dailyQuizzes) q.id: 1,
+        },
       );
       expect(ok, isTrue);
     }
 
-    final afterThree = await service.getUnlockState(study);
-    expect(afterThree.remainingToday, 0);
-    expect(afterThree.canCompleteNewToday, isFalse);
+    final stateAfterThree = await service.getUnlockState(studies[3]);
+    expect(stateAfterThree.remainingToday, 0);
+    expect(stateAfterThree.canCompleteNewToday, isFalse);
 
-    // 4th new activity on the same day must be blocked.
-    final fourth = await service.completeDailyActivity(
-      study: study,
-      activity: study.dailyQuizzes[3],
-      score: 1,
-      maxScore: 1,
+    // 4th new 15-question exam on the same day must be blocked.
+    final fourth = await service.completeDailyExam(
+      study: studies[3],
+      scoresByActivityId: {
+        for (final q in studies[3].dailyQuizzes) q.id: 1,
+      },
     );
     expect(fourth, isFalse);
 
-    // Revisiting an already completed activity is always allowed.
-    final revisit = await service.completeDailyActivity(
-      study: study,
-      activity: study.dailyQuizzes[0],
-      score: 1,
-      maxScore: 1,
+    // Revisiting an already completed exam is always allowed.
+    final revisit = await service.completeDailyExam(
+      study: studies[0],
+      scoresByActivityId: {
+        for (final q in studies[0].dailyQuizzes) q.id: 1,
+      },
     );
     expect(revisit, isTrue);
 
-    // Advance calendar day by 1 -> 3 more unlock.
+    // Advance calendar day by 1 -> 4th exam unlocks.
     fakeNow = DateTime(2026, 4, 2, 8, 0);
-    final nextDay = await service.getUnlockState(study);
-    expect(nextDay.remainingToday, 3);
-    expect(nextDay.isUnlocked('study-2-daily-4'), isTrue);
-    expect(nextDay.isUnlocked('study-2-daily-1'), isTrue);
+    final nextDayState = await service.getUnlockState(studies[3]);
+    expect(nextDayState.remainingToday, DailyUnlockService.maxActivitiesPerDay);
+    expect(nextDayState.canCompleteNewToday, isTrue);
   });
 
-  test('clock rollback cannot bypass daily 3-activity cap', () async {
+  test('clock rollback cannot bypass daily 45-question / 3-exam cap', () async {
     for (var i = 0; i < 3; i++) {
-      await service.completeDailyActivity(
-        study: study,
-        activity: study.dailyQuizzes[i],
-        score: 1,
-        maxScore: 1,
+      await service.completeDailyExam(
+        study: studies[i],
+        scoresByActivityId: {
+          for (final q in studies[i].dailyQuizzes) q.id: 1,
+        },
       );
     }
 
-    // User rolls device clock back by 2 days.
     fakeNow = DateTime(2026, 3, 30, 10, 0);
-    final rolledBack = await service.getUnlockState(study);
+    final rolledBack = await service.getUnlockState(studies[3]);
     expect(rolledBack.clockRollbackDetected, isTrue);
     expect(rolledBack.remainingToday, 0);
 
-    final blocked = await service.completeDailyActivity(
-      study: study,
-      activity: study.dailyQuizzes[3],
-      score: 1,
-      maxScore: 1,
+    final blocked = await service.completeDailyExam(
+      study: studies[3],
+      scoresByActivityId: {
+        for (final q in studies[3].dailyQuizzes) q.id: 1,
+      },
     );
     expect(blocked, isFalse);
   });

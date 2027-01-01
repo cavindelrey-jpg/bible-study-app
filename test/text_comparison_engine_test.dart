@@ -115,5 +115,43 @@ void main() {
       expect(result.passed, isFalse);
       expect(result.accuracyPercentage, lessThan(50.0));
     });
+
+    test('evaluateStructuralAnswer accepts flexible paraphrase matching keyPoints',
+        () {
+      final result = engine.evaluateStructuralAnswer(
+        expectedAnswer:
+            'God promised Joshua His constant presence, victory, and guidance if he meditated on the Book of the Law.',
+        keyPoints: const [
+          'constant presence',
+          'meditated on the Book of the Law',
+          'victory and guidance',
+        ],
+        actualAnswer:
+            'Joshua was promised God constant presence and victory with guidance when he meditated on the book of the law',
+      );
+
+      expect(result.passed, isTrue);
+      expect(result.scorePercentage, greaterThanOrEqualTo(60.0));
+      expect(result.matchedKeyPoints.length, 3);
+      expect(result.missedKeyPoints, isEmpty);
+    });
+
+    test('evaluateStructuralAnswer fails empty or off-topic answers', () {
+      final empty = engine.evaluateStructuralAnswer(
+        expectedAnswer: 'Courage comes from trusting God.',
+        keyPoints: const ['trusting God'],
+        actualAnswer: '   ',
+      );
+      expect(empty.passed, isFalse);
+      expect(empty.scorePercentage, 0.0);
+
+      final offTopic = engine.evaluateStructuralAnswer(
+        expectedAnswer: 'Courage comes from trusting God.',
+        keyPoints: const ['trusting God'],
+        actualAnswer: 'The weather is sunny today.',
+      );
+      expect(offTopic.passed, isFalse);
+      expect(offTopic.missedKeyPoints, contains('trusting God'));
+    });
   });
 }

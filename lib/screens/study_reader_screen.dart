@@ -14,13 +14,21 @@ class StudyReaderScreen extends StatelessWidget {
     required this.study,
   });
 
+  String _appBarTitle() {
+    if (study.isFrontMatter) return study.title;
+    return 'Bible Study ${study.number}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final hasPassage = study.scriptureReference.trim().isNotEmpty;
+    final hasPsalm = (study.psalm ?? '').trim().isNotEmpty;
+    final hasHymn = (study.hymn ?? '').trim().isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Bible Study ${study.number}'),
+        title: Text(_appBarTitle()),
         actions: [
           TextButton(
             onPressed: () {
@@ -41,24 +49,46 @@ class StudyReaderScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.md),
           children: [
-            // Title & metadata block
+            // Title
             Text(
               study.title,
               style: theme.textTheme.headlineMedium,
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (study.scriptureReference.isNotEmpty)
-                  Chip(label: Text(study.scriptureReference)),
-                if (study.psalm.isNotEmpty)
-                  Chip(label: Text('Psalm: ${study.psalm}')),
-                if (study.hymn.isNotEmpty)
-                  Chip(label: Text('Hymn: ${study.hymn}')),
-              ],
-            ),
+
+            // Bible Passage, Psalm, and Church Hymn Book (CHB) header block
+            if (hasPassage || hasPsalm || hasHymn) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Card(
+                color: AppColors.surfaceSubtle,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (hasPassage)
+                        _HeaderMetaRow(
+                          label: 'Bible Passage',
+                          value: study.scriptureReference.trim(),
+                        ),
+                      if (hasPsalm) ...[
+                        if (hasPassage) const SizedBox(height: 6),
+                        _HeaderMetaRow(
+                          label: 'Psalm',
+                          value: study.psalm!.trim(),
+                        ),
+                      ],
+                      if (hasHymn) ...[
+                        if (hasPassage || hasPsalm) const SizedBox(height: 6),
+                        _HeaderMetaRow(
+                          label: 'Church Hymn Book (CHB)',
+                          value: study.hymn!.trim(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
 
             if (study.objectives.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.md),
@@ -82,7 +112,10 @@ class StudyReaderScreen extends StatelessWidget {
                             children: [
                               const Text('•  '),
                               Expanded(
-                                child: Text(obj, style: theme.textTheme.bodyMedium),
+                                child: Text(
+                                  obj,
+                                  style: theme.textTheme.bodyMedium,
+                                ),
                               ),
                             ],
                           ),
@@ -96,19 +129,56 @@ class StudyReaderScreen extends StatelessWidget {
 
             const SizedBox(height: AppSpacing.md),
 
-            // Full original study text
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: SelectableText(
-                  study.fullText,
-                  style: theme.textTheme.bodyLarge,
+            // Clean editorial sections (fallback to fullText if sections is empty)
+            if (study.sections.isNotEmpty)
+              ...study.sections.map(
+                (section) => Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (section.heading.trim().isNotEmpty) ...[
+                            Text(
+                              section.heading.trim(),
+                              style: theme.textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                          ],
+                          ...List.generate(section.paragraphs.length, (i) {
+                            return Padding(
+                              padding: EdgeInsets.only(
+                                bottom: i < section.paragraphs.length - 1
+                                    ? AppSpacing.sm
+                                    : 0,
+                              ),
+                              child: SelectableText(
+                                section.paragraphs[i],
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: SelectableText(
+                    study.fullText,
+                    style: theme.textTheme.bodyLarge,
+                  ),
                 ),
               ),
-            ),
 
             if (study.discussionQuestions.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: AppSpacing.xs),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -149,12 +219,46 @@ class StudyReaderScreen extends StatelessWidget {
                 );
               },
               icon: const Icon(Icons.quiz_outlined),
-              label: const Text('Open Study Quiz Pack'),
+              label: const Text('Open Chapter Quiz Pack'),
             ),
             const SizedBox(height: AppSpacing.md),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _HeaderMetaRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _HeaderMetaRow({
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$label: ',
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: AppColors.crimson,
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

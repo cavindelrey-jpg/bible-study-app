@@ -5,7 +5,9 @@ import 'database_service.dart';
 typedef ClockProvider = DateTime Function();
 
 class DailyUnlockService {
-  static const int maxActivitiesPerDay = 3;
+  static const int maxExamsPerDay = 3;
+  static const int questionsPerDailyExam = 15;
+  static const int maxActivitiesPerDay = maxExamsPerDay * questionsPerDailyExam; // 45
   static const String _highestSeenDateKey = 'highest_seen_calendar_date';
 
   final DatabaseService _db;
@@ -121,6 +123,46 @@ class DailyUnlockService {
           completedAt: _clock(),
         ),
       );
+    }
+    return true;
+  }
+
+  /// Records completion of a full 15-question daily exam for a chapter.
+  /// Returns `true` if allowed and saved, or `false` if today's daily quota
+  /// (45 questions / 3 full daily exams) would be exceeded for brand-new items.
+  Future<bool> completeDailyExam({
+    required BibleStudy study,
+    required Map<String, int> scoresByActivityId,
+  }) async {
+    final dateInfo = await _resolveEffectiveDate();
+    final completedToday =
+        await _db.getDailyCompletionCountForDate(dateInfo.effectiveDate);
+
+    var newCount = 0;
+    for (final activity in study.dailyQuizzes) {
+      final done = await _db.isDailyActivityCompleted(activity.id);
+      if (!done) newCount++;
+    }
+
+    if (newCount > 0 && completedToday + newCount > maxActivitiesPerDay) {
+      return false;
+    }
+
+    for (final activity in study.dailyQuizzes) {
+      final alreadyCompleted = await _db.isDailyActivityCompleted(activity.id);
+      if (!alreadyCompleted) {
+        await _db.saveDailyCompletion(
+          DailyCompletionRecord(
+            studyId: study.id,
+            activityId: activity.id,
+            dayNumber: activity.day,
+            calendarDate: dateInfo.effectiveDate,
+            score: scoresByActivityId[activity.id] ?? 0,
+            maxScore: 1,
+            completedAt: _clock(),
+          ),
+        );
+      }
     }
     return true;
   }

@@ -395,4 +395,117 @@ class TextComparisonEngine {
     cleaned = cleaned.replaceAll(_majorPunctRegex, '');
     return cleaned.toLowerCase();
   }
+
+  static const Set<String> _stopWords = {
+    'the', 'and', 'for', 'that', 'with', 'this', 'from', 'are', 'was', 'were',
+    'have', 'has', 'had', 'not', 'but', 'you', 'your', 'our', 'his', 'her',
+    'their', 'into', 'onto', 'upon', 'about', 'which', 'who', 'whom', 'what',
+    'when', 'where', 'how', 'why', 'all', 'any', 'can', 'will', 'shall',
+  };
+
+  String _normalizeFlexible(String input) {
+    return normalizeWhitespace(input)
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  Set<String> _significantWords(String normalized) {
+    if (normalized.isEmpty) return const {};
+    return normalized
+        .split(' ')
+        .where((w) => w.length >= 3 && !_stopWords.contains(w))
+        .toSet();
+  }
+
+  /// Flexible, case-insensitive, punctuation-tolerant evaluator for
+  /// **Structural** short written answers. Does NOT require exact verbatim
+  /// wording; matches against [keyPoints] and [expectedAnswer].
+  StructuralEvaluationResult evaluateStructuralAnswer({
+    required String expectedAnswer,
+    required List<String> keyPoints,
+    required String actualAnswer,
+    double passThreshold = 60.0,
+  }) {
+    final normActual = _normalizeFlexible(actualAnswer);
+    final normExpected = _normalizeFlexible(expectedAnswer);
+
+    if (normActual.isEmpty) {
+      return StructuralEvaluationResult(
+        expectedAnswer: expectedAnswer,
+        actualAnswer: actualAnswer,
+        passed: false,
+        scorePercentage: 0.0,
+        matchedKeyPoints: const [],
+        missedKeyPoints: List<String>.unmodifiable(keyPoints),
+        feedback: 'No answer entered. Please provide a short written response.',
+      );
+    }
+
+    final actualWords = _significantWords(normActual);
+    final matched = <String>[];
+    final missed = <String>[];
+
+    if (keyPoints.isNotEmpty) {
+      for (final kp in keyPoints) {
+        final normKp = _normalizeFlexible(kp);
+        if (normKp.isEmpty) continue;
+        if (normActual.contains(normKp)) {
+          matched.add(kp);
+          continue;
+        }
+        final kpWords = _significantWords(normKp);
+        if (kpWords.isEmpty) {
+          if (normActual.contains(normKp)) {
+            matched.add(kp);
+          } else {
+            missed.add(kp);
+          }
+          continue;
+        }
+        final hits = kpWords.where(actualWords.contains).length;
+        if ((hits / kpWords.length) >= 0.6) {
+          matched.add(kp);
+        } else {
+          missed.add(kp);
+        }
+      }
+    }
+
+    // Compute score from key points (if present) and word overlap with expectedAnswer.
+    final keyPointScore = keyPoints.isNotEmpty
+        ? (matched.length / keyPoints.length) * 100.0
+        : 0.0;
+
+    final expectedWords = _significantWords(normExpected);
+    final overlapScore = expectedWords.isNotEmpty
+        ? (expectedWords.where(actualWords.contains).length /
+                expectedWords.length) *
+            100.0
+        : (normActual == normExpected ? 100.0 : 0.0);
+
+    final rawScore = keyPoints.isNotEmpty
+        ? math.max(keyPointScore, overlapScore * 0.9)
+        : overlapScore;
+    final scorePct =
+        double.parse(rawScore.clamp(0.0, 100.0).toStringAsFixed(1));
+    final passed = scorePct >= passThreshold;
+
+    final feedback = passed
+        ? (missed.isEmpty
+            ? 'Strong answer! All key points covered ($scorePct%).'
+            : 'Good answer ($scorePct%). Covered ${matched.length}/${keyPoints.length} key points.')
+        : 'Needs more detail ($scorePct%). Review the expected answer and key points.';
+
+    return StructuralEvaluationResult(
+      expectedAnswer: expectedAnswer,
+      actualAnswer: actualAnswer,
+      passed: passed,
+      scorePercentage: scorePct,
+      matchedKeyPoints: matched,
+      missedKeyPoints: missed,
+      feedback: feedback,
+    );
+  }
 }

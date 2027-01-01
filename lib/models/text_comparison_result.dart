@@ -56,3 +56,23 @@ class TextComparisonResult {
     required this.summaryFeedback,
   });
 }
+
+class StructuralEvaluationResult {
+  final String expectedAnswer;
+  final String actualAnswer;
+  final bool passed;
+  final double scorePercentage;
+  final List<String> matchedKeyPoints;
+  final List<String> missedKeyPoints;
+  final String feedback;
+
+  const StructuralEvaluationResult({
+    required this.expectedAnswer,
+    required this.actualAnswer,
+    required this.passed,
+    required this.scorePercentage,
+    required this.matchedKeyPoints,
+    required this.missedKeyPoints,
+    required this.feedback,
+  });
+}

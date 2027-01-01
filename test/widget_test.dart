@@ -15,7 +15,6 @@ void main() {
 
   setUpAll(() {
     sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
   });
 
   setUp(() {
@@ -24,12 +23,17 @@ void main() {
 
   testWidgets('OnboardingScreen validates and submits display name',
       (tester) async {
-    final db = DatabaseService(
-      databaseFactory: databaseFactoryFfi,
-      customPath: inMemoryDatabasePath,
-    );
-    await tester.runAsync(() => db.init());
-    final appState = AppState(databaseService: db);
+    late DatabaseService db;
+    late AppState appState;
+
+    await tester.runAsync(() async {
+      db = DatabaseService(
+        databaseFactory: databaseFactoryFfi,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.init();
+      appState = AppState(databaseService: db);
+    });
 
     await tester.pumpWidget(
       MaterialApp(
@@ -44,24 +48,30 @@ void main() {
     await tester.enterText(find.byType(TextFormField), 'Hannah');
     await tester.runAsync(() async {
       await tester.tap(find.text('Begin Studying'));
-      await Future<void>.delayed(const Duration(milliseconds: 150));
     });
     await tester.pumpAndSettle();
 
     expect(appState.onboardingCompleted, isTrue);
     expect(appState.displayName, 'Hannah');
 
-    await tester.runAsync(() => db.close());
+    await tester.runAsync(() async {
+      await db.close();
+    });
   });
 
   testWidgets('ShellScreen navigates across all 5 bottom tabs', (tester) async {
-    final db = DatabaseService(
-      databaseFactory: databaseFactoryFfi,
-      customPath: inMemoryDatabasePath,
-    );
-    await tester.runAsync(() => db.init());
-    final appState = AppState(databaseService: db);
-    await tester.runAsync(() => appState.completeOnboarding('Daniel'));
+    late DatabaseService db;
+    late AppState appState;
+
+    await tester.runAsync(() async {
+      db = DatabaseService(
+        databaseFactory: databaseFactoryFfi,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.init();
+      appState = AppState(databaseService: db);
+      await appState.completeOnboarding('Daniel');
+    });
 
     await tester.pumpWidget(
       MaterialApp(
@@ -82,13 +92,15 @@ void main() {
 
     await tester.tap(find.text('Progress'));
     await tester.pumpAndSettle();
-    expect(find.text('Per-Study Breakdown'), findsOneWidget);
+    expect(find.text('Per-Chapter Breakdown'), findsOneWidget);
 
     await tester.tap(find.text('Leaderboard'));
     await tester.pumpAndSettle();
     expect(find.text('Leaderboard'), findsWidgets);
 
-    await tester.runAsync(() => db.close());
+    await tester.runAsync(() async {
+      await db.close();
+    });
   });
 
   testWidgets('DiffResultView renders accuracy, diff tokens, and original text',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/study_progress_bar.dart';
@@ -11,6 +12,11 @@ class ProgressScreen extends StatelessWidget {
     super.key,
     required this.appState,
   });
+
+  String _chapterLabel(BibleStudy study) {
+    if (study.isFrontMatter) return study.title;
+    return 'Study ${study.number}: ${study.title}';
+  }
 
   Future<void> _editDisplayName(BuildContext context) async {
     final controller = TextEditingController(text: appState.displayName);
@@ -92,7 +98,7 @@ class ProgressScreen extends StatelessWidget {
                   StudyProgressBar(progress: completionPct / 100.0, height: 8),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    'Overall mastery across ${appState.studies.length} studies · ${appState.totalCompletedQuizzes} milestones completed',
+                    'Overall mastery across ${appState.studies.length} chapters · ${appState.totalCompletedQuizzes} milestones completed',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
@@ -101,7 +107,7 @@ class ProgressScreen extends StatelessWidget {
           ),
 
           const SizedBox(height: AppSpacing.lg),
-          Text('Per-Study Breakdown', style: theme.textTheme.titleMedium),
+          Text('Per-Chapter Breakdown', style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.xs),
 
           ...appState.studies.map((study) {
@@ -115,7 +121,7 @@ class ProgressScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Study ${study.number}: ${study.title}',
+                        _chapterLabel(study),
                         style: theme.textTheme.titleSmall,
                       ),
                       const SizedBox(height: AppSpacing.xs),
@@ -130,7 +136,11 @@ class ProgressScreen extends StatelessWidget {
                             style: theme.textTheme.bodySmall,
                           ),
                           Text(
-                            'Memorisation: ${p.structuralCompleted ? '${p.structuralBestScore}/${p.structuralMaxScore}' : '—'}',
+                            'Structural: ${p.structuralCompleted ? '${p.structuralBestScore}/${p.structuralMaxScore}' : '—'}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          Text(
+                            'Essay: ${p.essayCompleted ? '${p.essayBestScore}/${p.essayMaxScore}' : '—'}',
                             style: theme.textTheme.bodySmall,
                           ),
                           Text(
@@ -157,11 +167,16 @@ class ProgressScreen extends StatelessWidget {
                   (i) {
                     final a = appState.recentAttempts[i];
                     final study = appState.findStudyById(a.studyId);
+                    final label = study != null
+                        ? (study.isFrontMatter
+                            ? study.title
+                            : 'Study ${study.number}')
+                        : a.studyId;
                     return Column(
                       children: [
                         ListTile(
                           title: Text(
-                            '${study != null ? 'Study ${study.number}' : a.studyId} · ${a.category.label}',
+                            '$label · ${a.category.label}',
                             style: theme.textTheme.titleSmall,
                           ),
                           subtitle: Text(

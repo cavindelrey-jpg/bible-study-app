@@ -79,7 +79,6 @@ class AppState extends ChangeNotifier {
 
   StudyContentBundle? get contentBundle => _contentBundle;
   BookMetadata? get metadata => _contentBundle?.metadata;
-  FrontMatter? get frontMatter => _contentBundle?.frontMatter;
   List<BibleStudy> get studies => _contentBundle?.studies ?? const [];
 
   UserProfile get userProfile => _userProfile;
@@ -122,6 +121,7 @@ class AppState extends ChangeNotifier {
     for (final p in _studyProgress.values) {
       if (p.mcqCompleted) count++;
       if (p.structuralCompleted) count++;
+      if (p.essayCompleted) count++;
       count += p.dailyCompletedCount;
     }
     return count;
@@ -248,6 +248,7 @@ class AppState extends ChangeNotifier {
         study.id,
         mcqMaxScore: study.mcqQuizzes.length,
         structuralMaxScore: study.structuralQuizzes.length,
+        essayMaxScore: study.essayQuizzes.length,
         dailyTotalCount: study.dailyQuizzes.length,
       );
       _dailyUnlockStates[study.id] =
@@ -309,7 +310,31 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  TextComparisonResult evaluateMemorisation({
+  Future<bool> completeDailyExam({
+    required BibleStudy study,
+    required Map<String, int> scoresByActivityId,
+    required int totalScore,
+    required int maxScore,
+    int? durationSeconds,
+  }) async {
+    final allowed = await dailyUnlockService.completeDailyExam(
+      study: study,
+      scoresByActivityId: scoresByActivityId,
+    );
+    if (!allowed) return false;
+
+    await submitQuizAttempt(
+      studyId: study.id,
+      quizId: '${study.id}-daily-exam',
+      category: QuizCategory.daily,
+      score: totalScore,
+      maxScore: maxScore,
+      durationSeconds: durationSeconds,
+    );
+    return true;
+  }
+
+  TextComparisonResult evaluateEssay({
     required String expectedText,
     required String actualText,
     double passThreshold = TextComparisonEngine.defaultPassThreshold,
@@ -317,6 +342,32 @@ class AppState extends ChangeNotifier {
     return textComparisonEngine.compare(
       expectedText: expectedText,
       actualText: actualText,
+      passThreshold: passThreshold,
+    );
+  }
+
+  TextComparisonResult evaluateMemorisation({
+    required String expectedText,
+    required String actualText,
+    double passThreshold = TextComparisonEngine.defaultPassThreshold,
+  }) {
+    return evaluateEssay(
+      expectedText: expectedText,
+      actualText: actualText,
+      passThreshold: passThreshold,
+    );
+  }
+
+  StructuralEvaluationResult evaluateStructuralAnswer({
+    required String expectedAnswer,
+    required List<String> keyPoints,
+    required String actualAnswer,
+    double passThreshold = 60.0,
+  }) {
+    return textComparisonEngine.evaluateStructuralAnswer(
+      expectedAnswer: expectedAnswer,
+      keyPoints: keyPoints,
+      actualAnswer: actualAnswer,
       passThreshold: passThreshold,
     );
   }

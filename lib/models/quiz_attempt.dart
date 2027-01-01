@@ -1,6 +1,7 @@
 enum QuizCategory {
   mcq,
   structural,
+  essay,
   daily;
 
   String get dbValue {
@@ -9,6 +10,8 @@ enum QuizCategory {
         return 'mcq';
       case QuizCategory.structural:
         return 'structural';
+      case QuizCategory.essay:
+        return 'essay';
       case QuizCategory.daily:
         return 'daily';
     }
@@ -19,9 +22,11 @@ enum QuizCategory {
       case QuizCategory.mcq:
         return 'Multiple Choice';
       case QuizCategory.structural:
-        return 'Verbatim Memorisation';
+        return 'Structural';
+      case QuizCategory.essay:
+        return 'Essay';
       case QuizCategory.daily:
-        return 'Daily Activity';
+        return 'Daily';
     }
   }
 
@@ -29,6 +34,8 @@ enum QuizCategory {
     switch (value.toLowerCase().trim()) {
       case 'structural':
         return QuizCategory.structural;
+      case 'essay':
+        return QuizCategory.essay;
       case 'daily':
         return QuizCategory.daily;
       case 'mcq':
@@ -169,6 +176,9 @@ class StudyProgress {
   final bool structuralCompleted;
   final int structuralBestScore;
   final int structuralMaxScore;
+  final bool essayCompleted;
+  final int essayBestScore;
+  final int essayMaxScore;
   final int dailyCompletedCount;
   final int dailyTotalCount;
   final int totalAttempts;
@@ -181,18 +191,22 @@ class StudyProgress {
     this.structuralCompleted = false,
     this.structuralBestScore = 0,
     this.structuralMaxScore = 20,
+    this.essayCompleted = false,
+    this.essayBestScore = 0,
+    this.essayMaxScore = 20,
     this.dailyCompletedCount = 0,
-    this.dailyTotalCount = 10,
+    this.dailyTotalCount = 15,
     this.totalAttempts = 0,
   });
 
   double get overallCompletionRatio {
     final mcqPart = mcqCompleted ? 1.0 : 0.0;
     final structPart = structuralCompleted ? 1.0 : 0.0;
+    final essayPart = essayCompleted ? 1.0 : 0.0;
     final dailyPart = dailyTotalCount > 0
         ? (dailyCompletedCount / dailyTotalCount).clamp(0.0, 1.0)
         : 0.0;
-    return (mcqPart + structPart + dailyPart) / 3.0;
+    return (mcqPart + structPart + essayPart + dailyPart) / 4.0;
   }
 }
 

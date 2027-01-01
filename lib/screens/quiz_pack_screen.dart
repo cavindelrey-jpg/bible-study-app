@@ -3,6 +3,7 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/study_progress_bar.dart';
+import 'essay_quiz_screen.dart';
 import 'mcq_quiz_screen.dart';
 import 'structural_quiz_screen.dart';
 
@@ -30,7 +31,11 @@ class QuizPackScreen extends StatelessWidget {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text('Study ${study.number} Quiz Pack'),
+            title: Text(
+              study.isFrontMatter
+                  ? '${study.title} · Quizzes'
+                  : 'Study ${study.number} Quiz Pack',
+            ),
           ),
           body: ListView(
             padding: const EdgeInsets.all(AppSpacing.md),
@@ -42,10 +47,10 @@ class QuizPackScreen extends StatelessWidget {
               ],
               const SizedBox(height: AppSpacing.md),
 
-              // MCQ Quizzes card
+              // 1. Multiple Choice Quizzes
               _QuizModeCard(
                 icon: Icons.check_box_outlined,
-                title: 'Multiple Choice Quizzes',
+                title: 'Multiple Choice',
                 subtitle:
                     '${study.mcqQuizzes.length} source-grounded questions with explanations',
                 statusText: progress.mcqCompleted
@@ -73,12 +78,12 @@ class QuizPackScreen extends StatelessWidget {
 
               const SizedBox(height: AppSpacing.md),
 
-              // Structural Memorisation card
+              // 2. Structural (Short Written Answer)
               _QuizModeCard(
-                icon: Icons.edit_note_outlined,
-                title: 'Structural Memorisation',
+                icon: Icons.short_text_outlined,
+                title: 'Structural',
                 subtitle:
-                    '${study.structuralQuizzes.length} verbatim passages with word-by-word diff checking',
+                    '${study.structuralQuizzes.length} short written-answer questions graded by key concepts',
                 statusText: progress.structuralCompleted
                     ? 'Best: ${progress.structuralBestScore}/${progress.structuralMaxScore}'
                     : 'Not completed yet',
@@ -88,13 +93,45 @@ class QuizPackScreen extends StatelessWidget {
                     : 0.0,
                 buttonLabel: progress.structuralCompleted
                     ? 'Practice Again'
-                    : 'Start Memorisation',
+                    : 'Start Structural Quiz',
                 onPressed: study.structuralQuizzes.isEmpty
                     ? null
                     : () {
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => StructuralQuizScreen(
+                              appState: appState,
+                              study: study,
+                            ),
+                          ),
+                        );
+                      },
+              ),
+
+              const SizedBox(height: AppSpacing.md),
+
+              // 3. Essay (Verbatim Recall)
+              _QuizModeCard(
+                icon: Icons.edit_note_outlined,
+                title: 'Essay (Verbatim Recall)',
+                subtitle:
+                    '${study.essayQuizzes.length} authoritative passages with word-by-word diff checking',
+                statusText: progress.essayCompleted
+                    ? 'Best: ${progress.essayBestScore}/${progress.essayMaxScore}'
+                    : 'Not completed yet',
+                completed: progress.essayCompleted,
+                progressRatio: progress.essayMaxScore > 0
+                    ? progress.essayBestScore / progress.essayMaxScore
+                    : 0.0,
+                buttonLabel: progress.essayCompleted
+                    ? 'Practice Again'
+                    : 'Start Essay Recall',
+                onPressed: study.essayQuizzes.isEmpty
+                    ? null
+                    : () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => EssayQuizScreen(
                               appState: appState,
                               study: study,
                             ),

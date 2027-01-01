@@ -3,6 +3,7 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/diff_result_view.dart';
+import '../widgets/study_progress_bar.dart';
 
 class DailyQuizScreen extends StatefulWidget {
   final AppState appState;
@@ -19,14 +20,19 @@ class DailyQuizScreen extends StatefulWidget {
 class _DailyQuizScreenState extends State<DailyQuizScreen> {
   String? _selectedStudyId;
 
+  String _chapterLabel(BibleStudy s) {
+    if (s.isFrontMatter) return s.title;
+    return 'Study ${s.number}: ${s.title}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final studies = widget.appState.studies;
     if (studies.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Daily Quiz')),
-        body: const Center(child: Text('No studies available.')),
+        appBar: AppBar(title: const Text('Daily Exam')),
+        body: const Center(child: Text('No chapters available.')),
       );
     }
 
@@ -35,24 +41,30 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
             : null) ??
         studies.first;
     final unlockState = widget.appState.dailyUnlockForStudy(activeStudy.id);
+    final totalQuestions = activeStudy.dailyQuizzes.length;
+    final completedCount = unlockState?.completedActivityIds.length ?? 0;
+    final isExamCompleted =
+        totalQuestions > 0 && completedCount >= totalQuestions;
+    final canStart =
+        isExamCompleted || (unlockState?.canCompleteNewToday ?? true);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Daily Quiz')),
+      appBar: AppBar(title: const Text('Daily Exam')),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
         children: [
-          // Study selector
           DropdownButtonFormField<String>(
             initialValue: activeStudy.id,
+            isExpanded: true,
             decoration: const InputDecoration(
-              labelText: 'Select Bible Study',
+              labelText: 'Select Chapter',
             ),
             items: studies
                 .map(
                   (s) => DropdownMenuItem<String>(
                     value: s.id,
                     child: Text(
-                      'Study ${s.number}: ${s.title}',
+                      _chapterLabel(s),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -67,7 +79,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
 
           const SizedBox(height: AppSpacing.md),
 
-          // Daily limit status card
+          // Daily allowance status card
           if (unlockState != null)
             Card(
               color: AppColors.surfaceSubtle,
@@ -96,8 +108,8 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                     const SizedBox(height: 4),
                     Text(
                       unlockState.canCompleteNewToday
-                          ? 'You can complete up to ${unlockState.maxPerDay} new daily activities per day. Completed activities remain open to revisit anytime.'
-                          : 'You have reached today’s limit of ${unlockState.maxPerDay} new daily activities. You can still revisit completed activities.',
+                          ? 'Each Daily Exam is a comprehensive $totalQuestions-question test mixing Multiple Choice, Structural, and Essay recall. Completed exams remain open to revisit anytime.'
+                          : 'You have reached today’s daily limit. You can still revisit any completed daily exam.',
                       style: theme.textTheme.bodySmall,
                     ),
                     if (unlockState.clockRollbackDetected) ...[
@@ -116,101 +128,123 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
 
           const SizedBox(height: AppSpacing.md),
 
-          ...activeStudy.dailyQuizzes.map((activity) {
-            final unlocked = unlockState?.isUnlocked(activity.id) ?? true;
-            final completed = unlockState?.isCompleted(activity.id) ?? false;
-
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-              child: Card(
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: 6,
+          // Chapter Daily Exam Card
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Daily Exam',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: AppColors.crimson,
+                        ),
+                      ),
+                      Chip(
+                        backgroundColor: isExamCompleted
+                            ? AppColors.sageSoft
+                            : AppColors.crimsonSoft,
+                        label: Text(
+                          isExamCompleted
+                              ? 'Completed ($completedCount/$totalQuestions)'
+                              : '$totalQuestions Questions',
+                          style: TextStyle(
+                            color: isExamCompleted
+                                ? AppColors.sage
+                                : AppColors.crimson,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  leading: CircleAvatar(
-                    backgroundColor: completed
-                        ? AppColors.sageSoft
-                        : unlocked
-                            ? AppColors.crimsonSoft
-                            : AppColors.surfaceSubtle,
-                    child: Icon(
-                      completed
-                          ? Icons.check
-                          : unlocked
-                              ? (activity.isMcq
-                                  ? Icons.quiz_outlined
-                                  : Icons.edit_note_outlined)
-                              : Icons.lock_outline,
-                      size: 20,
-                      color: completed
-                          ? AppColors.sage
-                          : unlocked
-                              ? AppColors.crimson
-                              : AppColors.muted,
-                    ),
+                  const SizedBox(height: 4),
+                  Text(
+                    activeStudy.title,
+                    style: theme.textTheme.titleLarge,
                   ),
-                  title: Text(
-                    'Day ${activity.day} · ${activity.isMcq ? 'Multiple Choice' : 'Verbatim Recall'}',
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  subtitle: Text(
-                    completed
-                        ? 'Completed · Tap to revisit'
-                        : unlocked
-                            ? 'Available today'
-                            : 'Unlocks after previous daily activities',
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Mixed format: Multiple Choice · Short Written Structural · Verbatim Essay Recall',
                     style: theme.textTheme.bodySmall,
                   ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: unlocked
-                      ? () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => _DailyActivityRunnerScreen(
-                                appState: widget.appState,
-                                study: activeStudy,
-                                activity: activity,
-                                alreadyCompleted: completed,
-                              ),
-                            ),
-                          );
-                        }
-                      : null,
-                ),
+                  const SizedBox(height: AppSpacing.md),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: totalQuestions > 0 && canStart
+                          ? () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => _DailyExamRunnerScreen(
+                                    appState: widget.appState,
+                                    study: activeStudy,
+                                    alreadyCompleted: isExamCompleted,
+                                  ),
+                                ),
+                              );
+                            }
+                          : null,
+                      icon: Icon(
+                        isExamCompleted
+                            ? Icons.replay_outlined
+                            : Icons.play_arrow_outlined,
+                      ),
+                      label: Text(
+                        isExamCompleted
+                            ? 'Revisit Daily Exam ($totalQuestions Qs)'
+                            : 'Start Daily Exam ($totalQuestions Qs)',
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            );
-          }),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _DailyActivityRunnerScreen extends StatefulWidget {
+class _DailyExamRunnerScreen extends StatefulWidget {
   final AppState appState;
   final BibleStudy study;
-  final DailyActivity activity;
   final bool alreadyCompleted;
 
-  const _DailyActivityRunnerScreen({
+  const _DailyExamRunnerScreen({
     required this.appState,
     required this.study,
-    required this.activity,
     required this.alreadyCompleted,
   });
 
   @override
-  State<_DailyActivityRunnerScreen> createState() =>
-      _DailyActivityRunnerScreenState();
+  State<_DailyExamRunnerScreen> createState() => _DailyExamRunnerScreenState();
 }
 
-class _DailyActivityRunnerScreenState
-    extends State<_DailyActivityRunnerScreen> {
-  int? _selectedOption;
+class _DailyExamRunnerScreenState extends State<_DailyExamRunnerScreen> {
   final _textController = TextEditingController();
-  TextComparisonResult? _diffResult;
-  bool _saved = false;
+  final Map<String, int> _scoresByActivityId = {};
+
+  int _index = 0;
+  int? _selectedOption;
+  StructuralEvaluationResult? _structuralResult;
+  TextComparisonResult? _essayResult;
+  bool _finished = false;
+  late DateTime _startedAt;
+
+  List<DailyActivity> get _questions => widget.study.dailyQuizzes;
+
+  @override
+  void initState() {
+    super.initState();
+    _startedAt = DateTime.now();
+  }
 
   @override
   void dispose() {
@@ -218,63 +252,172 @@ class _DailyActivityRunnerScreenState
     super.dispose();
   }
 
-  Future<void> _submitMcq(int index) async {
-    if (_selectedOption != null) return;
-    final correct = index == (widget.activity.correctIndex ?? 0);
-    setState(() => _selectedOption = index);
-
-    if (!widget.alreadyCompleted) {
-      final ok = await widget.appState.completeDailyActivity(
-        study: widget.study,
-        activity: widget.activity,
-        score: correct ? 1 : 0,
-        maxScore: 1,
-      );
-      if (mounted) setState(() => _saved = ok);
-    }
+  bool get _hasAnsweredCurrent {
+    final q = _questions[_index];
+    if (q.isMcq) return _selectedOption != null;
+    if (q.isStructural) return _structuralResult != null;
+    return _essayResult != null;
   }
 
-  Future<void> _submitStructural() async {
-    final expected = widget.activity.expectedText ?? '';
-    final res = widget.appState.evaluateMemorisation(
-      expectedText: expected,
+  void _submitMcq(int optionIdx) {
+    if (_selectedOption != null) return;
+    final q = _questions[_index];
+    final correct = optionIdx == (q.correctIndex ?? 0);
+    setState(() {
+      _selectedOption = optionIdx;
+      _scoresByActivityId[q.id] = correct ? 1 : 0;
+    });
+  }
+
+  void _submitStructural() {
+    final q = _questions[_index];
+    final res = widget.appState.evaluateStructuralAnswer(
+      expectedAnswer: q.expectedAnswer ?? '',
+      keyPoints: q.keyPoints ?? const [],
+      actualAnswer: _textController.text,
+    );
+    setState(() {
+      _structuralResult = res;
+      _scoresByActivityId[q.id] = res.passed ? 1 : 0;
+    });
+  }
+
+  void _submitEssay() {
+    final q = _questions[_index];
+    final res = widget.appState.evaluateEssay(
+      expectedText: q.expectedText ?? '',
       actualText: _textController.text,
     );
-    setState(() => _diffResult = res);
+    setState(() {
+      _essayResult = res;
+      _scoresByActivityId[q.id] = res.passed ? 1 : 0;
+    });
+  }
 
-    if (!widget.alreadyCompleted && !_saved) {
-      final ok = await widget.appState.completeDailyActivity(
+  Future<void> _next() async {
+    if (_index + 1 < _questions.length) {
+      setState(() {
+        _index++;
+        _selectedOption = null;
+        _structuralResult = null;
+        _essayResult = null;
+        _textController.clear();
+      });
+    } else {
+      final totalScore =
+          _scoresByActivityId.values.fold<int>(0, (sum, v) => sum + v);
+      final duration = DateTime.now().difference(_startedAt).inSeconds;
+      await widget.appState.completeDailyExam(
         study: widget.study,
-        activity: widget.activity,
-        score: res.passed ? 1 : 0,
-        maxScore: 1,
+        scoresByActivityId: _scoresByActivityId,
+        totalScore: totalScore,
+        maxScore: _questions.length,
+        durationSeconds: duration,
       );
-      if (mounted) setState(() => _saved = ok);
+      if (mounted) {
+        setState(() => _finished = true);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final activity = widget.activity;
+
+    if (_finished) {
+      final totalScore =
+          _scoresByActivityId.values.fold<int>(0, (sum, v) => sum + v);
+      final pct =
+          _questions.isEmpty ? 0.0 : (totalScore / _questions.length) * 100.0;
+      return Scaffold(
+        appBar: AppBar(title: const Text('Daily Exam Summary')),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  pct >= 70 ? Icons.verified_outlined : Icons.school_outlined,
+                  size: 56,
+                  color: pct >= 70 ? AppColors.sage : AppColors.crimson,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Daily Exam Complete',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineMedium,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  '$totalScore of ${_questions.length} passed (${pct.toStringAsFixed(0)}%)',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: AppColors.crimson,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Back to Daily Exam'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final q = _questions[_index];
+    final typeLabel = q.isMcq
+        ? 'Multiple Choice'
+        : q.isStructural
+            ? 'Structural'
+            : 'Essay Recall';
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Study ${widget.study.number} · Day ${activity.day}'),
+        title: Text('Question ${_index + 1} of ${_questions.length}'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppSpacing.md),
-          child: activity.isMcq
-              ? _buildMcqBody(theme, activity)
-              : _buildStructuralBody(theme, activity),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              StudyProgressBar(progress: (_index + 1) / _questions.length),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                typeLabel,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: AppColors.crimson,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              if (q.isMcq) _buildMcq(theme, q),
+              if (q.isStructural) _buildStructural(theme, q),
+              if (q.isEssay) _buildEssay(theme, q),
+              if (_hasAnsweredCurrent) ...[
+                const SizedBox(height: AppSpacing.md),
+                FilledButton(
+                  onPressed: _next,
+                  child: Text(
+                    _index + 1 < _questions.length
+                        ? 'Next Question'
+                        : 'Finish Daily Exam',
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildMcqBody(ThemeData theme, DailyActivity activity) {
-    final options = activity.options ?? const [];
+  Widget _buildMcq(ThemeData theme, DailyActivity q) {
+    final options = q.options ?? const [];
     final answered = _selectedOption != null;
 
     return Column(
@@ -283,17 +426,13 @@ class _DailyActivityRunnerScreenState
         Card(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
-            child: Text(
-              activity.question ?? '',
-              style: theme.textTheme.titleLarge,
-            ),
+            child: Text(q.question ?? '', style: theme.textTheme.titleLarge),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
         ...List.generate(options.length, (i) {
-          final isCorrect = i == (activity.correctIndex ?? 0);
+          final isCorrect = i == (q.correctIndex ?? 0);
           final isSelected = _selectedOption == i;
-
           Color bg = AppColors.surface;
           Color border = AppColors.border;
           if (answered) {
@@ -305,7 +444,6 @@ class _DailyActivityRunnerScreenState
               border = AppColors.crimson;
             }
           }
-
           return Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.xs),
             child: InkWell(
@@ -324,31 +462,79 @@ class _DailyActivityRunnerScreenState
             ),
           );
         }),
-        if (answered && (activity.explanation?.isNotEmpty ?? false)) ...[
-          const SizedBox(height: AppSpacing.md),
+        if (answered && (q.explanation?.isNotEmpty ?? false)) ...[
+          const SizedBox(height: AppSpacing.sm),
           Card(
             color: AppColors.surfaceSubtle,
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
-              child: Text(
-                activity.explanation!,
-                style: theme.textTheme.bodyMedium,
-              ),
+              child: Text(q.explanation!, style: theme.textTheme.bodyMedium),
             ),
-          ),
-        ],
-        if (answered) ...[
-          const SizedBox(height: AppSpacing.md),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Done'),
           ),
         ],
       ],
     );
   }
 
-  Widget _buildStructuralBody(ThemeData theme, DailyActivity activity) {
+  Widget _buildStructural(ThemeData theme, DailyActivity q) {
+    final res = _structuralResult;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Text(q.prompt ?? '', style: theme.textTheme.titleLarge),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _textController,
+          minLines: 2,
+          maxLines: 5,
+          enabled: res == null,
+          decoration: const InputDecoration(
+            labelText: 'Your short written answer',
+            alignLabelWithHint: true,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        if (res == null)
+          FilledButton(
+            onPressed: _submitStructural,
+            child: const Text('Check Answer'),
+          )
+        else
+          Card(
+            color: res.passed ? AppColors.sageSoft : AppColors.crimsonSoft,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${res.scorePercentage.toStringAsFixed(0)}% · ${res.passed ? 'Passed' : 'Needs Review'}',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: res.passed ? AppColors.sage : AppColors.crimson,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(res.feedback, style: theme.textTheme.bodySmall),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Model answer: ${res.expectedAnswer}',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildEssay(ThemeData theme, DailyActivity q) {
+    final res = _essayResult;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -358,19 +544,16 @@ class _DailyActivityRunnerScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (activity.context?.isNotEmpty == true) ...[
+                if (q.reference?.isNotEmpty == true) ...[
                   Text(
-                    activity.context!,
+                    q.reference!,
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: AppColors.crimson,
                     ),
                   ),
                   const SizedBox(height: 4),
                 ],
-                Text(
-                  activity.prompt ?? '',
-                  style: theme.textTheme.titleMedium,
-                ),
+                Text(q.prompt ?? '', style: theme.textTheme.titleMedium),
               ],
             ),
           ),
@@ -380,39 +563,20 @@ class _DailyActivityRunnerScreenState
           controller: _textController,
           minLines: 4,
           maxLines: 8,
-          enabled: _diffResult == null,
+          enabled: res == null,
           decoration: const InputDecoration(
             labelText: 'Type the passage verbatim',
             alignLabelWithHint: true,
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        if (_diffResult == null)
+        if (res == null)
           FilledButton(
-            onPressed: _submitStructural,
+            onPressed: _submitEssay,
             child: const Text('Check Verbatim Accuracy'),
           )
-        else ...[
-          DiffResultView(result: _diffResult!),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => setState(() => _diffResult = null),
-                  child: const Text('Try Again'),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: FilledButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Done'),
-                ),
-              ),
-            ],
-          ),
-        ],
+        else
+          DiffResultView(result: res),
       ],
     );
   }

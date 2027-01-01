@@ -296,7 +296,8 @@ class DatabaseService {
     String studyId, {
     int mcqMaxScore = 20,
     int structuralMaxScore = 20,
-    int dailyTotalCount = 10,
+    int essayMaxScore = 20,
+    int dailyTotalCount = 15,
   }) async {
     final db = await database;
     final attempts = await getAttemptsForStudy(studyId);
@@ -310,6 +311,8 @@ class DatabaseService {
     var mcqBest = 0;
     var structCompleted = false;
     var structBest = 0;
+    var essayCompleted = false;
+    var essayBest = 0;
 
     for (final a in attempts) {
       if (a.category == QuizCategory.mcq) {
@@ -318,6 +321,9 @@ class DatabaseService {
       } else if (a.category == QuizCategory.structural) {
         structCompleted = true;
         if (a.score > structBest) structBest = a.score;
+      } else if (a.category == QuizCategory.essay) {
+        essayCompleted = true;
+        if (a.score > essayBest) essayBest = a.score;
       }
     }
 
@@ -329,6 +335,9 @@ class DatabaseService {
       structuralCompleted: structCompleted,
       structuralBestScore: structBest,
       structuralMaxScore: structuralMaxScore,
+      essayCompleted: essayCompleted,
+      essayBestScore: essayBest,
+      essayMaxScore: essayMaxScore,
       dailyCompletedCount: dailyRows.length,
       dailyTotalCount: dailyTotalCount,
       totalAttempts: attempts.length,

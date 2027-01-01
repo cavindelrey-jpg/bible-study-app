@@ -190,28 +190,37 @@
 
 ---
 
-## 5. Quiz Generation Report
+## 5. Quiz Generation Report (v2.0.0 — Updated with `Update.docx`)
 
-All quizzes in `assets/data/studies_and_quizzes.json` are strictly grounded in `content/bible_studies.md`. Every Structural Memorisation `expectedText` is a verbatim 1–3 line passage extracted directly from the corresponding study.
+`assets/data/studies_and_quizzes.json` (schema v2.0.0) integrates both `content/bible_studies.md` and `Update.docx` (which supplied the complete **Bible Study 1** and **390 official C.Y.F Bastos short-answer Q&As**).
 
-| Study # | Study Title | Scripture | MCQ Count | Structural Count | Daily Count | Status / Gaps |
-| :--- | :--- | :--- | :---: | :---: | :---: | :--- |
-| Study 1 | *(Missing from source upload)* | — | 0 | 0 | 0 | **Gap:** Pages 14–17 not in upload |
-| Study 2 | Answer God's Call | Joshua 1:10-18 | 20 | 20 | 10 | Complete (p. 18/19\* blurred; grounded in pp. 20–22 + fragment) |
-| Study 3 | The Sinner's Good | Joshua 2:1-14 | 20 | 20 | 10 | Complete |
-| Study 4 | Standing the Gap | Joshua 2:15-24 | 20 | 20 | 10 | Complete |
-| Study 5 | God Is With Us | Joshua 3 & 4 | 20 | 20 | 10 | Complete |
-| Study 6 | Called to Strengthen | Joshua 5:1-12 | 20 | 20 | 10 | Complete |
-| Study 7 | Divine Victory | Joshua 5:13-6:21 | 20 | 20 | 10 | Complete |
-| Study 8 | Keeping the Promise | Joshua 6:22-25 | 20 | 20 | 10 | Complete (p. 40 ends mid-sentence; grounded in pp. 40–41\*) |
-| Study 9 | Beware of Devoted Things | Joshua 7:1-26 | 20 | 20 | 10 | Complete |
-| Study 10 | What a Historic Battle | Joshua 8:1-29 | 20 | 20 | 10 | Complete |
-| Study 11 | Beware of Deception | Joshua 9:1-27 | 20 | 20 | 10 | Complete |
-| Study 12 | When You Have the Right Ally | Joshua 10:1-27 | 20 | 20 | 10 | Complete |
-| **Total** | **11 Studies Present** | **Joshua 1:10–10:27** | **220** | **220** | **110** | **550 total quiz items generated** |
+### Key v2.0.0 Structural Rules
+- **15 First-Class Chapters in `studies` (no separate `frontMatter` bucket):** Acknowledgment, Editorial, Introduction to the Book of Joshua, and Bible Study 1 through Bible Study 12.
+- **Clean Typography:** Zero raw Markdown syntax (`#`, `##`, `**`, `*`, `1\.`), zero page numbers, and zero scan/transcription notes inside `fullText` or `sections`.
+- **Top-Level Chapter Metadata:** `scriptureReference`, `psalm`, and `hymn` extracted cleanly per chapter.
+- **Three Quiz Categories + Grueling Daily Exam:**
+  1. `mcqQuizzes`: 4-option Multiple Choice (`id`, `question`, `options`, `correctIndex`, `explanation`).
+  2. `structuralQuizzes`: Short written answer from `Update.docx` (`id`, `prompt`, `expectedAnswer`, `keyPoints`, `explanation`).
+  3. `essayQuizzes`: Verbatim Recall (`id`, `prompt`, `reference`, `expectedText` — 100% verified verbatim against clean chapter text).
+  4. `dailyQuizzes`: Grueling **15-question** mixed exam per chapter (6 MCQ + 6 Structural + 3 Essay).
 
-### Flagged Gaps
-- **Bible Study 1:** Absent from `content/bible_studies.md` (pages 14–17 missing from source scan). No fabricated study or quizzes were created for Study 1.
-- **Bible Study 2 (p. 18/19\*):** Opening page was blurred in the source scan; all Study 2 quizzes are grounded strictly in the legible fragment and pages 20–22.
-- **Bible Study 8 (p. 40–41\*):** Mid-sentence break at the end of page 40; all Study 8 quizzes are grounded strictly in the intact text on pages 40–41\*.
-- **Bible Study 11:** Contains no explicit "Discussion Questions" section in the source booklet (concludes with 5 numbered lessons).
+| # | Chapter ID | Title | Scripture | Psalm | Hymn | MCQ | Structural | Essay | Daily |
+| :---: | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
+| 1 | `acknowledgment` | Acknowledgment | Romans 8:28; Joshua 1:8 | — | — | 10 | 8 | 8 | 15 |
+| 2 | `editorial` | Editorial | Joshua 1:8 | — | — | 12 | 20 | 9 | 15 |
+| 3 | `introduction` | Introduction to the Book of Joshua | Joshua 1:1-9; 24:15, 29-33 | — | — | 15 | 43 | 10 | 15 |
+| 4 | `study-1` | Courage; The Call Comes with Assurance | Joshua 1:1-9 | Psalm 27 | CHB 352 / CH 529 | 20 | 26 | 16 | 15 |
+| 5 | `study-2` | Answer God's Call | Joshua 1:10-18 | Psalm 95:1-9 | CHB 409 / CH 449 | 20 | 21 | 20 | 15 |
+| 6 | `study-3` | The Sinner's Good | Joshua 2:1-14 | Psalm 107:1-4 | CHB 328 / CH 512 | 20 | 19 | 20 | 15 |
+| 7 | `study-4` | Standing the Gap | Joshua 2:15-24 | Psalm 35:10-14 | CHB 323 / CH 532 | 20 | 21 | 20 | 15 |
+| 8 | `study-5` | God Is With Us | Joshua 3 & 4 | Psalm 16 | CHB 55 | 20 | 36 | 20 | 15 |
+| 9 | `study-6` | Called to Strengthen | Joshua 5:1-12 | Psalm 28:6-9 | CHB 218 | 20 | 25 | 20 | 15 |
+| 10 | `study-7` | Divine Victory | Joshua 5:13-6:21 | Psalm 46 | CHB 290 / CH 547 | 20 | 25 | 20 | 15 |
+| 11 | `study-8` | Keeping the Promise | Joshua 6:22-25 | Psalm 119:49-50 | CHB 288 | 20 | 24 | 20 | 15 |
+| 12 | `study-9` | Beware of Devoted Things | Joshua 7:1-26 | Psalm 66:16-20 | CHB 279 | 20 | 27 | 20 | 15 |
+| 13 | `study-10` | What a Historic Battle | Joshua 8:1-29 | Psalm 1 | CHB 323 | 20 | 29 | 20 | 15 |
+| 14 | `study-11` | Beware of Deception | Joshua 9:1-27 | Psalm 121 | CHB 290 / CH 547 | 20 | 35 | 20 | 15 |
+| 15 | `study-12` | When You Have the Right Ally | Joshua 10:1-27 | Psalm 55:1-15 | Hymn 306 | 20 | 31 | 20 | 15 |
+| **Total** | **15 Chapters** | **Full Booklet (Front Matter + Studies 1–12)** | **Joshua 1:1–10:27** | — | — | **277** | **390** | **263** | **225** |
+
+**Total Quiz Items:** **1,155** (277 MCQ + 390 Structural + 263 Essay/Verbatim + 225 Daily).
