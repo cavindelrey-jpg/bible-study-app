@@ -48,8 +48,9 @@ void main() {
     await tester.enterText(find.byType(TextFormField), 'Hannah');
     await tester.runAsync(() async {
       await tester.tap(find.text('Begin Studying'));
+      await Future<void>.delayed(const Duration(milliseconds: 250));
     });
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200));
 
     expect(appState.onboardingCompleted, isTrue);
     expect(appState.displayName, 'Hannah');
